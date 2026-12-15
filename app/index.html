@@ -22,7 +22,9 @@ button:hover{background:var(--soft)}button:focus-visible,input:focus-visible,sum
 <style>
 .top{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
 .top h1{font-size:15px;letter-spacing:.01em}
-.top .meta{display:flex;gap:14px;flex-wrap:wrap;font:12px var(--mono);color:var(--mute)}
+.top .meta{display:flex;gap:14px;flex-wrap:wrap;align-items:center;font:12px var(--mono);color:var(--mute)}
+#bName{all:unset;cursor:pointer;font:12px var(--mono);color:var(--mute);border-bottom:1px dotted var(--line)}#bName:hover{color:var(--ink)}#bName:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#inName{font:12px var(--mono);width:14ch;padding:1px 4px;min-height:0;border:1px solid var(--line);border-radius:4px;background:var(--panel);color:var(--ink)}
 .top .sp{flex:1}
 .lab{display:grid;gap:12px;padding:12px;grid-template-columns:minmax(0,1fr);max-width:1600px;margin:0 auto}
 @media(min-width:900px){.lab{grid-template-columns:280px minmax(0,1fr)}.right{grid-column:1/-1}}
@@ -38,7 +40,7 @@ details.pn:not([open])>summary{margin-bottom:0}
 </style>
 <header class="top">
 <h1>Journey</h1>
-<div class="meta"><span>sujet : Blip</span><span id="age">0 min</span><span id="nights">0 nuit</span><span id="mem">mémoire : …</span></div>
+<div class="meta"><span>sujet : <button id="bName" title="Renommer le sujet">Blip</button></span><span id="age">0 min</span><span id="nights">0 nuit</span><span id="mem">mémoire : …</span></div>
 <span class="sp"></span>
 <button id="bSpeed" title="Accélérer son temps">×1</button>
 <button id="bNew" title="Effacer cette instance et en faire naître une nouvelle">Réinitialiser</button>
@@ -99,7 +101,7 @@ details.pn:not([open])>summary{margin-bottom:0}
 </section>
 <section class="pn"><div class="hd"><h2>Dessin</h2><button id="bClear">Effacer</button></div>
 <canvas id="pad"></canvas>
-<div class="legend" style="margin-top:6px"><span><i style="background:var(--ink)"></i>toi</span><span><i style="background:var(--her)"></i>Blip</span></div>
+<div class="legend" style="margin-top:6px"><span><i style="background:var(--ink)"></i>toi</span><span><i style="background:var(--her)"></i><span class="subjName">Blip</span></span></div>
 </section>
 </div>
 <section class="pn o4"><h2>Claviers</h2>
@@ -203,7 +205,7 @@ const NR = 240, KIN = 24, NIN = 2 * K + SRC.length + NEEDS.length + EMO.length, 
 let B;
 function born(seed) {
   B = {
-    v: 2, seed, born: Date.now(), ticks: 0, awake: 0, nights: 0,
+    v: 2, seed, name: (typeof B !== 'undefined' && B && B.name) || 'Blip', born: Date.now(), ticks: 0, awake: 0, nights: 0,
     H: { neo: .5, phago: .35, thermo: .2, rheo: .1, acedine: .1, somno: .1, mnemo: .3, lethase: 0, da: 0 },
     Wout: new Float32Array(K * (NR + 1)),              // cortex du langage : lecture du réservoir
     MI: new Float32Array(K * K).map(() => Math.random() * .02),   // système miroir : touche vue -> touche faite
@@ -1019,12 +1021,13 @@ const mirrorLevel = () => { let s = 0; for (let k = 0; k < K; k++) s += B.MI[k *
 const enc = (arr, sc) => { const q = new Int16Array(arr.length); for (let i = 0; i < arr.length; i++) q[i] = Math.max(-32767, Math.min(32767, Math.round(arr[i] * sc))); let s = ''; const u = new Uint8Array(q.buffer); for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
 const dec = (b, sc, n) => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); const q = new Int16Array(u.buffer), f = new Float32Array(n); for (let i = 0; i < n; i++) f[i] = q[i] / sc; return f; };
 function serialize() {
-  return { v: 2, seed: B.seed, born: B.born, ticks: B.ticks, awake: B.awake, nights: B.nights, H: B.H, Wout: enc(B.Wout, 2000), MI: enc(B.MI, 30000), NK: enc(B.NK, 30000), P: enc(B.P, 30000), SP: enc(B.SP, 2000), bg: B.bg, wA: B.wA, wE: B.wE, wE2: B.wE2, drawSkill: B.drawSkill, freq: Array.from(B.freq), st: B.st, eps: B.eps.slice(-80).map(e => ({ who: e.who, txt: e.txt.slice(0, 120), tag: +e.tag.toFixed(2), n: e.n.map(x => +x.toFixed(2)), t: e.t })), wc: B.wc || {}, sw: B.sw || {}, journal: B.journal, chat: B.chat.slice(-40), dream: B.dream, words: [...userWords].slice(-300), PF: enc(B.PF, 10000), EX: B.EX, useS: Array.from(B.useS), savedAt: Date.now(), vocab: B.vocab, A: enc(B.A, 30000), cb: B.cb, dreamShapes: B.dreamShapes, objs: B.objs, AO: enc(B.AO, 30000) };
+  return { v: 2, seed: B.seed, name: B.name, born: B.born, ticks: B.ticks, awake: B.awake, nights: B.nights, H: B.H, Wout: enc(B.Wout, 2000), MI: enc(B.MI, 30000), NK: enc(B.NK, 30000), P: enc(B.P, 30000), SP: enc(B.SP, 2000), bg: B.bg, wA: B.wA, wE: B.wE, wE2: B.wE2, drawSkill: B.drawSkill, freq: Array.from(B.freq), st: B.st, eps: B.eps.slice(-80).map(e => ({ who: e.who, txt: e.txt.slice(0, 120), tag: +e.tag.toFixed(2), n: e.n.map(x => +x.toFixed(2)), t: e.t })), wc: B.wc || {}, sw: B.sw || {}, journal: B.journal, chat: B.chat.slice(-40), dream: B.dream, words: [...userWords].slice(-300), PF: enc(B.PF, 10000), EX: B.EX, useS: Array.from(B.useS), savedAt: Date.now(), vocab: B.vocab, A: enc(B.A, 30000), cb: B.cb, dreamShapes: B.dreamShapes, objs: B.objs, AO: enc(B.AO, 30000) };
 }
 function restore(d) {
   if (!d || d.v !== 2) return;
   d = JSON.parse(JSON.stringify(d));   // les données lues sont figées : on travaille sur une copie
   born(d.seed); B.journal = [];
+  B.name = d.name || 'Blip'; showName();
   Object.assign(B, { born: d.born, ticks: d.ticks, awake: d.awake, nights: d.nights, H: d.H, bg: d.bg, wA: d.wA, wE: d.wE, wE2: d.wE2 || 0, drawSkill: d.drawSkill, st: d.st, eps: d.eps || [], journal: d.journal || [], chat: d.chat || [], dream: d.dream || '' });
   B.Wout = dec(d.Wout, 2000, K * (NR + 1)); B.MI = dec(d.MI, 30000, K * K); B.NK = dec(d.NK, 30000, NEEDS.length * K); B.P = dec(d.P, 30000, NP * VIS); B.SP = dec(d.SP, 2000, SRC.length * SPD); B.freq = Float32Array.from(d.freq);
   userWords = new Set(d.words || []);
@@ -1129,7 +1132,7 @@ $('#fImp').onchange = async e => {
     const days = Math.round(mem.awake / 600), when = j.exported ? new Date(j.exported).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : 'date inconnue';
     $('#dlg2Txt').textContent = `Sauvegarde du ${when} · ${days} min d’éveil · ${mem.nights} nuit${mem.nights > 1 ? 's' : ''}. Elle remplace l’instance actuelle.`;
     $('#dlg2').classList.add('on');
-  } catch { memMsg('Ce fichier ne contient pas une mémoire de Blip lisible.'); }
+  } catch { memMsg('Ce fichier ne contient pas une mémoire lisible.'); }
 };
 $('#d2No').onclick = () => { pending = null; $('#dlg2').classList.remove('on'); };
 $('#d2Yes').onclick = () => {
@@ -1141,6 +1144,23 @@ $('#d2Yes').onclick = () => {
 /* ---------- commandes ---------- */
 $('#bSpeed').onclick = e => { speed = speed === 1 ? 10 : 1; e.target.textContent = '×' + speed; };
 $('#bNew').onclick = () => $('#dlg').classList.add('on');
+/* ---------- nom du sujet : une étiquette pour toi, elle ne le connaît que si tu le lui dis ---------- */
+function showName() { $('#bName').textContent = B.name; document.querySelectorAll('.subjName').forEach(e => e.textContent = B.name); }
+$('#bName').onclick = () => {
+  const b = $('#bName'), inp = document.createElement('input');
+  inp.id = 'inName'; inp.value = B.name; inp.maxLength = 24; inp.setAttribute('aria-label', 'Nom du sujet');
+  b.replaceWith(inp); inp.focus(); inp.select();
+  let done = false;
+  const end = ok => {
+    if (done) return; done = true;
+    const v = inp.value.trim().replace(/\s+/g, ' ');
+    if (ok && v && v !== B.name) { const old = B.name; B.name = v; note(`Renommée : ${old} devient ${v}`); save(); }
+    inp.replaceWith(b); showName(); b.focus();
+  };
+  inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); end(e.key === 'Enter'); } };   // sans preventDefault, Entrée rouvrirait l'édition sur le bouton remis en place
+  inp.onblur = () => end(true);
+};
+if (typeof B !== "undefined" && B) showName();
 $('#dNo').onclick = () => $('#dlg').classList.remove('on');
 $('#dYes').onclick = () => { $('#dlg').classList.remove('on'); born((Math.random() * 2 ** 31) | 0); $('#log').innerHTML = ''; strokes.length = 0; stream = []; userWords = new Set(); asleep = false; typing = null; stroke = null; echo = null; canvasDirty = true; save(); };
 

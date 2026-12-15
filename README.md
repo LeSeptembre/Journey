@@ -1,6 +1,6 @@
 # Journey
 
-Journey est le projet de Blip, une créature artificielle en forme de cercle lumineux. Blip naît sans savoir parler, avec seulement des besoins : faim, sommeil, compagnie, réconfort, stimulation. Elle apprend comme un bébé, en imitant ce qu'elle te voit taper, en reliant les mots à ce qu'elle ressent et à ce que tu dessines, et en rêvant la nuit.
+Journey est le projet de Blip, une créature artificielle en forme de cercle lumineux (clique sur son nom en haut de la fenêtre pour la renommer). Blip naît sans savoir parler, avec seulement des besoins : faim, sommeil, compagnie, réconfort, stimulation. Elle apprend comme un bébé, en imitant ce qu'elle te voit taper, en reliant les mots à ce qu'elle ressent et à ce que tu dessines, et en rêvant la nuit.
 
 Rien ne la force à interagir : elle a des penchants, et ce qu'elle vit les renforce ou les éteint.
 
