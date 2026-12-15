@@ -80,8 +80,8 @@ function update() {
     if (/Already up to date|Déjà à jour/i.test(out)) { dialog.showMessageBox({ type: 'info', title: 'Journey', message: 'Journey est déjà à jour.' }); return; }
     await saveNow();
     const needRestart = /main\.js|preload\.js|package\.json/.test(out);
-    if (needRestart) { dialog.showMessageBox({ type: 'info', title: 'Journey', message: 'Mise à jour installée.', detail: 'Cette mise à jour touche l’appli elle-même : quitte Journey et relance-la pour en profiter. Sa mémoire est intacte.' }); }
-    else { win.reload(); dialog.showMessageBox({ type: 'info', title: 'Journey', message: 'Mise à jour installée.', detail: 'Journey a été rechargée avec ses souvenirs.' }); }
+    if (needRestart) { dialog.showMessageBox({ type: 'info', title: 'Journey', message: 'Mise à jour installée.', detail: 'Cette mise à jour touche l’appli elle-même : quitte Journey et relance-la pour en profiter. La mémoire de Blip est intacte.' }); }
+    else { win.reload(); dialog.showMessageBox({ type: 'info', title: 'Journey', message: 'Mise à jour installée.', detail: 'Journey a été rechargé, Blip a gardé ses souvenirs.' }); }
   });
 }
 

@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Journey</title>
-<meta name="claude:search" content="Journey : instrument d'observation d'une créature artificielle en forme de cercle lumineux, qui naît sans langage et apprend par imitation. Conversation au clavier, dessin partagé, émotions, besoins et hormones ; cerveau en régions (cortex visuel, temporal, inférotemporal, préfrontal, langage, système miroir, cervelet, ganglions de la base, hippocampe, amygdale, hypothalamus) avec espace de travail global, modèle de soi et indicateurs de conscience. Interface sobre en trois colonnes, style laboratoire.">
+<meta name="claude:search" content="Journey : instrument d'observation de Blip, une créature artificielle en forme de cercle lumineux, qui naît sans langage et apprend par imitation. Conversation au clavier, dessin partagé, émotions, besoins et hormones ; cerveau en régions (cortex visuel, temporal, inférotemporal, préfrontal, langage, système miroir, cervelet, ganglions de la base, hippocampe, amygdale, hypothalamus) avec espace de travail global, modèle de soi et indicateurs de conscience. Interface sobre en trois colonnes, style laboratoire.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -38,7 +38,7 @@ details.pn:not([open])>summary{margin-bottom:0}
 </style>
 <header class="top">
 <h1>Journey</h1>
-<div class="meta"><span id="age">0 min</span><span id="nights">0 nuit</span><span id="mem">mémoire : …</span></div>
+<div class="meta"><span>sujet : Blip</span><span id="age">0 min</span><span id="nights">0 nuit</span><span id="mem">mémoire : …</span></div>
 <span class="sp"></span>
 <button id="bSpeed" title="Accélérer son temps">×1</button>
 <button id="bNew" title="Effacer cette instance et en faire naître une nouvelle">Réinitialiser</button>
@@ -99,7 +99,7 @@ details.pn:not([open])>summary{margin-bottom:0}
 </section>
 <section class="pn"><div class="hd"><h2>Dessin</h2><button id="bClear">Effacer</button></div>
 <canvas id="pad"></canvas>
-<div class="legend" style="margin-top:6px"><span><i style="background:var(--ink)"></i>toi</span><span><i style="background:var(--her)"></i>Journey</span></div>
+<div class="legend" style="margin-top:6px"><span><i style="background:var(--ink)"></i>toi</span><span><i style="background:var(--her)"></i>Blip</span></div>
 </section>
 </div>
 <section class="pn o4"><h2>Claviers</h2>
@@ -871,7 +871,7 @@ function tick() {
 
 /* ---------- le corps visible ---------- */
 const ax = av.getContext('2d');
-function drawAv(t) {   // Journey : un cercle de lumière. Couleur, respiration, halo et frémissement disent son état.
+function drawAv(t) {   // Blip : un cercle de lumière. Couleur, respiration, halo et frémissement disent son état.
   const w = av.clientWidth, d = devicePixelRatio || 1; if (av.width !== Math.round(w * d)) { av.width = av.height = Math.round(w * d); }
   ax.setTransform(d, 0, 0, d, 0, 0); ax.clearRect(0, 0, w, w);
   const H = B.H, n = needs(), cx = w / 2, cy = w / 2, urge = Math.max(n[0], n[2], n[3]);
@@ -1107,7 +1107,7 @@ function fastForward(sec) {
 const memMsg = t => $('#memMsg').textContent = t;
 let dl = null; (async () => { try { if (window.claude && window.claude.use) dl = await window.claude.use('downloads'); } catch {} })();
 $('#bExp').onclick = async () => {
-  const day = new Date().toISOString().slice(0, 10), name = `journey-memoire-${day}.json`;
+  const day = new Date().toISOString().slice(0, 10), name = `blip-memoire-${day}.json`;
   const data = JSON.stringify({ app: 'journey', exported: new Date().toISOString(), mem: serialize() });
   if (dl) {
     try { await dl.save({ filename: name, data }); memMsg('Exportée.'); return; }
@@ -1129,7 +1129,7 @@ $('#fImp').onchange = async e => {
     const days = Math.round(mem.awake / 600), when = j.exported ? new Date(j.exported).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : 'date inconnue';
     $('#dlg2Txt').textContent = `Sauvegarde du ${when} · ${days} min d’éveil · ${mem.nights} nuit${mem.nights > 1 ? 's' : ''}. Elle remplace l’instance actuelle.`;
     $('#dlg2').classList.add('on');
-  } catch { memMsg('Ce fichier ne contient pas une mémoire de Journey lisible.'); }
+  } catch { memMsg('Ce fichier ne contient pas une mémoire de Blip lisible.'); }
 };
 $('#d2No').onclick = () => { pending = null; $('#dlg2').classList.remove('on'); };
 $('#d2Yes').onclick = () => {

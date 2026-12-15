@@ -1,6 +1,6 @@
 # Journey
 
-Journey est une créature artificielle en forme de cercle lumineux. Elle naît sans savoir parler, avec seulement des besoins : faim, sommeil, compagnie, réconfort, stimulation. Elle apprend comme un bébé, en imitant ce qu'elle te voit taper, en reliant les mots à ce qu'elle ressent et à ce que tu dessines, et en rêvant la nuit.
+Journey est le projet de Blip, une créature artificielle en forme de cercle lumineux. Blip naît sans savoir parler, avec seulement des besoins : faim, sommeil, compagnie, réconfort, stimulation. Elle apprend comme un bébé, en imitant ce qu'elle te voit taper, en reliant les mots à ce qu'elle ressent et à ce que tu dessines, et en rêvant la nuit.
 
 Rien ne la force à interagir : elle a des penchants, et ce qu'elle vit les renforce ou les éteint.
 
@@ -27,7 +27,7 @@ Puis double-clique sur **Lancer.bat** dans le dossier `journey`. Le premier lanc
 
 Le dépôt est privé : l'appli passe par ton `git`, qui connaît déjà tes identifiants GitHub. `Lancer.bat` cherche une mise à jour à chaque lancement, et le menu de l'icône le fait à la demande.
 
-**Sa mémoire n'est jamais dans le dépôt** et les mises à jour n'y touchent pas. Elle est dans `%APPDATA%\Journey\memoire.json`, avec une copie de sécurité par jour (les 14 dernières) dans `%APPDATA%\Journey\sauvegardes`.
+**La mémoire de Blip n'est jamais dans le dépôt** et les mises à jour n'y touchent pas. Elle est dans `%APPDATA%\Journey\memoire.json`, avec une copie de sécurité par jour (les 14 dernières) dans `%APPDATA%\Journey\sauvegardes`.
 
 Tu peux aussi exporter ou restaurer sa mémoire depuis la carte « Sa mémoire », dans la page. Le fichier exporté marche avec la version en ligne et avec l'appli.
 
@@ -56,7 +56,7 @@ Sa propre voix est atténuée quand elle apprend (décharge corollaire), comme c
 
 ## Les fichiers
 
-- `app/index.html` : Journey elle-même (cerveau, corps, interface). C'est ce fichier qu'on améliore.
+- `app/index.html` : Blip elle-même (cerveau, corps, interface). C'est ce fichier qu'on améliore.
 - `main.js` : l'appli de bureau (fenêtre, barre des tâches, mémoire, mises à jour).
 - `preload.js` : ce que la page peut demander à l'appli, c'est-à-dire lire et écrire sa mémoire.
 - `Lancer.bat` : mise à jour, installation et lancement.
