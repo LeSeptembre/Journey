@@ -1,0 +1,986 @@
+<!DOCTYPE html>
+<html lang="fr"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Journey</title>
+<meta name="claude:search" content="Journey, une créature artificielle en forme de cercle lumineux, qui naît sans savoir parler et apprend comme un bébé : elle a des besoins (faim, sommeil, compagnie, réconfort, stimulation), pleure au clavier, et apprend par imitation en voyant les touches qu'on presse. On lui parle dans un tchat, on lui envoie des émotions, on dessine avec elle, on la nourrit et la câline. Son cerveau en régions (cortex, système miroir, hippocampe, amygdale, ganglions de la base) est réglé par des hormones, avec un espace de travail global, un modèle de soi et des indicateurs de conscience. Genre vie artificielle, Tamagotchi scientifique.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f7f6,#0d1416);--ink:light-dark(#11201e,#e8f2f0);--mute:light-dark(#566664,#9db0ad);--card:light-dark(#ffffff,#152024);--line:light-dark(#dfe7e5,#26353a);--teal:#1fa883;--coral:#ff6a3d;--soft:light-dark(#eaf4f1,#1b2a2e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Baloo 2",Nunito,sans-serif;line-height:1.05;margin:0}
+h2{font-size:21px;margin-bottom:10px}
+button{font:700 15px Nunito,system-ui,sans-serif;min-height:44px;padding:0 16px;border-radius:12px;border:0;cursor:pointer;background:var(--soft);color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px}
+.track{height:9px;background:var(--line);border-radius:6px;overflow:hidden}.track span{display:block;height:100%;width:0;border-radius:6px;transition:width .25s}
+.hint{font-size:13px;color:var(--mute);margin:0 0 8px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+.top{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;align-items:center;padding-block:20px 16px}
+#av{width:150px;height:150px;border-radius:24px;background:radial-gradient(circle at 50% 40%,#1d5a66,#0a2026);touch-action:none}
+.top h1{font-size:clamp(34px,5vw,48px)}
+#mood{font-weight:700;color:var(--teal);margin:2px 0 6px;font-size:18px}
+.chips{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mute);margin-bottom:10px}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.acts .care{background:var(--teal);color:#fff}
+@media(max-width:560px){.top{grid-template-columns:minmax(0,1fr)}#av{width:120px;height:120px}}
+</style>
+<header class="wrap top">
+<canvas id="av" title="Passe doucement ta souris sur elle pour la câliner"></canvas>
+<div>
+<h1>Journey</h1>
+<div id="mood">Elle vient de naître</div>
+<div class="chips"><span id="age">Âge : 0 min</span><span id="nights">0 nuit</span><span id="mem">Mémoire : en attente</span></div>
+<div class="acts"><button class="care" id="bFeed">Lui donner à manger</button><button class="care" id="bHug">La câliner</button><button id="bSpeed">Temps ×1</button><button id="bNew">Nouvelle naissance</button></div>
+</div>
+</header>
+
+<style>
+.app{display:grid;gap:16px;grid-template-columns:minmax(0,1fr);padding-bottom:40px}
+@media(min-width:1000px){.app{grid-template-columns:minmax(0,1fr) 380px}}
+.duo{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:720px){.duo{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+#log{height:300px;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:4px 2px 8px}
+.msg{max-width:85%;padding:6px 12px;border-radius:14px;overflow-wrap:anywhere;white-space:pre-wrap}
+.msg.toi{align-self:flex-end;background:var(--teal);color:#fff;border-bottom-right-radius:4px}
+.msg.elle{align-self:flex-start;background:light-dark(#ffe6dc,#3a2219);color:light-dark(#5a2210,#ffd3c2);border-bottom-left-radius:4px;font-family:ui-monospace,Consolas,monospace;font-size:15px}
+.msg.elle.typing{opacity:.7}
+.msg.sys{align-self:center;font-size:13px;color:var(--mute)}
+.emo{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.emo button{min-height:36px;padding:0 10px;font-size:13px;display:flex;align-items:center;gap:6px}
+.emo i{width:10px;height:10px;border-radius:50%;background:var(--c)}
+#in{width:100%;font:16px Nunito,sans-serif;padding:11px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin-top:8px}
+#pad{width:100%;aspect-ratio:4/3;border-radius:12px;background:light-dark(#fbfbf8,#f4f2ea);touch-action:none;display:block;cursor:crosshair;border:1px solid var(--line)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
+.kbs{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:720px){.kbs{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.kb{display:grid;gap:4px}.kb div{display:flex;gap:4px;justify-content:center}
+.kb b{flex:1;max-width:36px;height:34px;display:grid;place-items:center;border-radius:7px;background:var(--soft);font:700 14px Nunito,sans-serif;transition:background .25s,color .25s;user-select:none}
+.kb b.wide{max-width:170px;flex:5}
+#kbT b{cursor:pointer}
+#kbT b.on{background:var(--teal);color:#fff;transition:none}
+#kbE b.on{background:var(--coral);color:#fff;transition:none}
+</style>
+<main class="wrap app">
+<div style="display:grid;gap:16px;align-content:start">
+<div class="duo">
+<section class="card"><h2>Parle-lui</h2>
+<div id="log"></div>
+<div class="emo" id="emo" aria-label="Lui envoyer une émotion"></div>
+<input id="in" autocomplete="off" placeholder="Écris-lui, elle voit chaque touche que tu presses" aria-label="Message pour Journey">
+</section>
+<section class="card"><h2>Dessinez ensemble</h2>
+<canvas id="pad"></canvas>
+<div class="row"><span class="hint" style="margin:0">Ton encre est noire, la sienne corail.</span><button id="bClear">Effacer</button></div>
+</section>
+</div>
+<section class="card"><h2>Vos claviers</h2>
+<p class="hint">Elle voit le tien s'allumer quand tu tapes. Le sien s'allume quand elle tape. Au début, elle ne sait même pas que le clavier de droite, c'est elle.</p>
+<div class="kbs"><div><h3 style="font-size:16px;margin-bottom:6px">Ton clavier</h3><div class="kb" id="kbT"></div></div><div><h3 style="font-size:16px;margin-bottom:6px">Son clavier</h3><div class="kb" id="kbE"></div></div></div>
+</section>
+<div class="duo">
+<section class="card"><h2>Son journal</h2><ol id="journal"></ol></section>
+<div style="display:grid;gap:16px;align-content:start">
+<section class="card"><h2>Indicateurs de conscience</h2>
+<p class="hint">Les propriétés que les principales théories scientifiques associent à la conscience. Les cocher ne prouve pas qu'elle ressent quoi que ce soit : personne ne sait encore le mesurer.</p>
+<ul class="ind" id="ind"></ul></section>
+<section class="card"><h2>Son dernier rêve</h2><p class="hint">Ce que son cortex du langage produit tout seul pendant qu'elle dort, et les formes que son imagination dessine.</p><p id="dream">Elle n'a pas encore dormi.</p><div class="thumbs" id="dreamShapes"></div></section>
+<section class="card"><h2>Ce que les formes lui évoquent</h2><p class="hint">Son cortex temporal relie les mots que tu tapes aux formes que tu dessines au même moment. Dessine un rond en écrivant « rond », plusieurs fois. « ≈ » : une forme qui lui rappelle ce mot par ressemblance.</p><div class="thumbs" id="assoc"></div></section>
+<section class="card"><h2>Son cervelet</h2><p class="hint" id="cbHint"></p><div id="cb"></div></section>
+<section class="card"><h2>Sa mémoire</h2><p class="hint">Une copie de tout ce qu'elle est : ses connexions, ses souvenirs, son journal, vos derniers échanges. Garde-la en sécurité avant une mise à jour, ou pour l'emmener dans une autre version de Journey.</p>
+<div class="row" style="justify-content:flex-start"><button id="bExp">Sauvegarder sa mémoire</button><button id="bImp">Restaurer une mémoire</button><input type="file" id="fImp" accept=".json,application/json" hidden></div>
+<p class="hint" id="memMsg" style="margin:8px 0 0"></p></section>
+</div>
+</div>
+</div>
+
+<style>
+.side{display:grid;gap:16px;align-content:start}
+#gwNow{font:800 22px/1.15 "Baloo 2",sans-serif;color:var(--coral);margin:2px 0 8px;min-height:1.2em;overflow-wrap:anywhere}
+#gwList{list-style:none;margin:0;padding:0;display:grid;gap:3px;font-size:14px;max-height:190px;overflow:auto}
+#gwList li{display:grid;grid-template-columns:3.6em minmax(0,1fr);gap:6px;color:var(--mute)}
+#gwList li span:last-child{color:var(--ink);overflow-wrap:anywhere}
+.h{display:grid;grid-template-columns:8.4em minmax(0,1fr) 2.2em;gap:8px;align-items:center;padding:3px 0;font-weight:700;font-size:14px}
+.h small{display:block;font-weight:400;font-size:13px;color:var(--mute);line-height:1.2}
+.h output{text-align:right;color:var(--mute);font-weight:400;font-variant-numeric:tabular-nums}
+.ind{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.ind li{display:grid;grid-template-columns:12px minmax(0,1fr);gap:8px;font-size:14px}
+.ind i{width:10px;height:10px;border-radius:50%;margin-top:6px;background:var(--line)}.ind i.ok{background:var(--teal)}.ind i.mid{background:#f0b429}
+.ind small{display:block;color:var(--mute);font-size:13px}
+#journal{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:14px}
+#journal li small{color:var(--mute);display:block;font-size:13px}
+.thumbs{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}.thumbs figure{margin:0;display:grid;justify-items:center;gap:2px;font-size:13px;color:var(--mute)}.thumbs canvas{width:64px;height:64px;border-radius:10px;background:light-dark(#fbfbf8,#f4f2ea);border:1px solid var(--line)}.thumbs b{color:var(--ink);font-weight:700}
+#dream{font-family:ui-monospace,Consolas,monospace;color:var(--coral);overflow-wrap:anywhere;margin:0}
+</style>
+<aside class="side">
+<section class="card"><h2>Ce qui occupe sa conscience</h2>
+<p class="hint">Son espace de travail global : un seul contenu à la fois gagne la compétition entre ses régions, et il est alors diffusé à tout son cerveau.</p>
+<div id="gwNow">…</div><ol id="gwList"></ol></section>
+<section class="card"><h2>Ses besoins</h2><div id="needs"></div></section>
+<section class="card"><h2>Hormones</h2><div id="hs"></div></section>
+<section class="card"><h2>Régions de son cerveau</h2><div id="regs"></div></section>
+<section class="card"><h2>Ce qu'elle sait d'elle-même</h2><div id="self"></div></section>
+</aside>
+</main>
+
+<style>
+#dlg,.dlg{position:fixed;inset:0;display:none;place-items:center;background:rgba(0,0,0,.45);padding:16px}
+#dlg.on,.dlg.on{display:grid}#dlg .card,.dlg .card{max-width:420px}
+</style>
+<div id="dlg2" class="dlg"><div class="card"><h2>Restaurer cette mémoire ?</h2><p id="dlg2Txt"></p><div class="row"><button id="d2No">Annuler</button><button id="d2Yes" style="background:var(--coral);color:#fff">Restaurer</button></div></div></div>
+<div id="dlg"><div class="card"><h2>Nouvelle naissance ?</h2><p>Journey actuelle disparaîtra avec tout ce qu'elle a appris. Une nouvelle créature naîtra, sans aucun souvenir.</p><div class="row"><button id="dNo">Garder Journey</button><button id="dYes" style="background:var(--coral);color:#fff">Faire naître une nouvelle Journey</button></div></div></div>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v;
+const mulberry = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+
+/* ---------- le monde : touches, besoins, hormones ---------- */
+const KEYS = Array.from("azertyuiopqsdfghjklmwxcvbnéèàçù .,!?'-⏎"), K = KEYS.length, KI = new Map(KEYS.map((k, i) => [k, i]));
+const ROWS = ['azertyuiop', 'qsdfghjklm', 'wxcvbn,.!?', "éèàçù'-"];
+const norm = c => { c = c.toLowerCase(); if (KI.has(c)) return c; const d = c.normalize('NFD').replace(/[̀-ͯ]/g, ''); return KI.has(d) ? d : null; };
+const NEEDS = [['faim', 'Faim'], ['sommeil', 'Sommeil'], ['compagnie', 'Compagnie'], ['reconfort', 'Réconfort'], ['stimulation', 'Stimulation']];
+const NEED_FEEL = { faim: 'la faim', sommeil: 'la fatigue', compagnie: 'le besoin de compagnie', reconfort: 'le besoin d’être rassurée', stimulation: 'l’ennui' };
+const HORM = [
+  ['neo', 'Néophiline', 'attention des cortex, envie d’explorer', '#4fb3ff'],
+  ['phago', 'Phagotropine', 'faim, rend le cortex moteur agité', '#ffb24a'],
+  ['thermo', 'Thermocytine', 'lien avec toi, renforce le système miroir', '#ff6fa8'],
+  ['rheo', 'Rhéocortine', 'stress, renforce l’amygdale, gêne l’hippocampe', '#ff4a3d'],
+  ['acedine', 'Acédine', 'ennui, ralentit le cortex moteur', '#c2a57c'],
+  ['somno', 'Somnogénine', 'sommeil, éteint l’espace de travail', '#9a86ff'],
+  ['mnemo', 'Mnémotropine', 'vitesse d’apprentissage et de mémorisation', '#2bb894'],
+  ['lethase', 'Léthase', 'oubli des souvenirs faibles en dormant', '#8fa3b0'],
+  ['da', 'Dopamine', 'récompense : renforce ce qui a marché', '#f0b429']];
+const SRC = ['tes mots', 'ses propres mots', 'le dessin', 'son corps', 'un souvenir', 'une intention', 'tes émotions'];
+const EMO = [['joie', 'de la joie', '#f0b429'], ['tendresse', 'de la tendresse', '#ff6fa8'], ['tristesse', 'de la tristesse', '#4f7bd8'], ['colere', 'de la colère', '#e5484d'], ['peur', 'de la peur', '#8e6bd8'], ['surprise', 'de la surprise', '#2bb894']];
+const emoT = new Float32Array(EMO.length);   // l'émotion perçue colore ce qu'elle entend pendant quelques secondes
+const ACTS = ['écouter', 'parler', 'dessiner', 'rêvasser'];
+const NS = 24, SH = 144, NW = 200, NF = 15;   // cortex temporal : formes (indépendantes de la position) et mots
+const NR = 240, KIN = 24, NIN = 2 * K + SRC.length + NEEDS.length + EMO.length, NP = 24, VIS = 512, SPD = 7 + SRC.length + 1;
+
+/* ---------- naissance ---------- */
+let B;
+function born(seed) {
+  B = {
+    v: 2, seed, born: Date.now(), ticks: 0, awake: 0, nights: 0,
+    H: { neo: .5, phago: .35, thermo: .2, rheo: .1, acedine: .1, somno: .1, mnemo: .3, lethase: 0, da: 0 },
+    Wout: new Float32Array(K * (NR + 1)),              // cortex du langage : lecture du réservoir
+    MI: new Float32Array(K * K).map(() => Math.random() * .02),   // système miroir : touche vue -> touche faite
+    NK: new Float32Array(NEEDS.length * K),            // ce qu'elle a appris à "dire" pour chaque besoin
+    P: new Float32Array(NP * VIS).map(() => Math.random() * .05), // cortex visuel : formes apprises
+    // poids innés : [biais, tu tapes, ton message, ton dessin, Néophiline, Thermocytine, Rhéocortine, Acédine, sommeil, imitation en attente, besoin pressant, faim, compagnie, stimulation]
+    bg: [[.3, .8, 0, 0, 0, 0, .3, 0, .3, 0, 0, 0, 0, 0], [-1, 0, .7, 0, 0, .3, 0, 0, 0, .4, .9, .3, .3, 0], [-.7, 0, 0, .9, .3, 0, 0, 0, 0, 0, 0, 0, 0, .3], [-.2, 0, 0, 0, 0, 0, 0, .8, 0, 0, 0, 0, 0, 0]],
+    wA: [0, 0, 0, 0], wE: 0, wE2: 0,                             // modèle de soi : qui a causé ce que je perçois
+    SP: new Float32Array(SRC.length * SPD),             // modèle de son attention : prédire son prochain contenu conscient
+    drawSkill: 0, freq: new Float32Array(K),
+    PF: new Float32Array(NS * NF), EX: new Array(NS).fill(null), useS: new Float32Array(NS),   // voie ventrale : le « quoi », en traits visuels, et un exemple mémorisé par catégorie
+    vocab: [], A: new Float32Array(NS * NW),            // cortex temporal : quel mot va avec quelle forme
+    cb: { s: 1, r: 0, prec: 0, eS: 0, eR: 0, n: 0 },     // cervelet : corrections apprises de ses gestes
+    dreamShapes: [],
+    st: { heard: 0, said: 0, hits: 0, lmN: 0, accE: 0, chE: 0, agE: .5, spE: 0, spBase: 0, confC: .5, confW: .5, ign: 0, body: 0, rewards: 0, forgot: 0, imit: 0 },
+    eps: [], journal: [], chat: [], dream: ''
+  };
+  note('Naissance');
+  buildRes();
+}
+let RW, RI, RIw, RIi, Rb, r = new Float32Array(NR);
+function buildRes() {   // le réservoir récurrent est reconstruit à l'identique à partir de sa graine
+  const g = mulberry(B.seed), gauss = () => Math.sqrt(-2 * Math.log(g() || 1e-9)) * Math.cos(6.283 * g());
+  RI = new Int16Array(NR * KIN); RW = new Float32Array(NR * KIN); RIi = new Int16Array(NR * 6); RIw = new Float32Array(NR * 6); Rb = new Float32Array(NR);
+  for (let i = 0; i < NR; i++) {
+    for (let j = 0; j < KIN; j++) { RI[i * KIN + j] = g() * NR | 0; RW[i * KIN + j] = gauss() * .95 / Math.sqrt(KIN); }
+    for (let j = 0; j < 6; j++) { RIi[i * 6 + j] = g() * NIN | 0; RIw[i * 6 + j] = (g() * 2 - 1) * .9; }
+    Rb[i] = (g() * 2 - 1) * .2;
+  }
+  r = new Float32Array(NR);
+}
+const note = txt => { B.journal.unshift({ t: Date.now(), txt }); if (B.journal.length > 40) B.journal.pop(); drawJournal(); };
+const once = (key, txt) => { if (!B.journal.some(j => j.k === key)) { B.journal.unshift({ t: Date.now(), txt, k: key }); drawJournal(); } };
+
+/* ---------- état du moment (pas sauvegardé) ---------- */
+let speed = 1, asleep = false, act = 'écouter', actT = 0, actF = null, lastSaid = null;
+let typing = null, stroke = null, echo = null, gw = { src: -1, label: '', s: 0 }, gwPrevF = null, stream = [];
+let lastUserT = -1e9, userKeysRecent = 0, userDrewT = -1e9, userMsgT = -1e9, lastMotorKey = -1, lastMotorT = -1e9, drawingNow = false;
+let surpE = 4, visNov = 0, regs = { V: 0, TE: 0, L: 0, MI: 0, MO: 0, CB: 0, BG: 0, HC: 0, AMY: 0, HY: 0, GW: 0 }, cands = [], replayQ = [], userWords = new Set();
+let dreamDirty = true, recentWords = [], recentShapes = [], evoke = null, imagine = null, assocDirty = true;
+let emoFlash = null, pressT = -1e9, prevNeed = null, hugT = 0, sinceVis = 0, canvasDirty = true, visDirty = true;
+const strokes = [];
+const needs = () => { const H = B.H; return [H.phago, H.somno, clamp(1 - H.thermo * 1.4), H.rheo, H.acedine]; };
+
+/* ---------- cortex du langage : un réservoir récurrent qui prédit la prochaine touche ---------- */
+const inV = new Float32Array(NIN), pBuf = new Float32Array(K);
+function lmPredict() {
+  let mx = -1e9;
+  for (let k = 0; k < K; k++) { let s = B.Wout[k * (NR + 1) + NR]; const o = k * (NR + 1); for (let i = 0; i < NR; i++) s += B.Wout[o + i] * r[i]; pBuf[k] = s; if (s > mx) mx = s; }
+  let z = 0; for (let k = 0; k < K; k++) { pBuf[k] = Math.exp(pBuf[k] - mx); z += pBuf[k]; } for (let k = 0; k < K; k++) pBuf[k] /= z;
+  return pBuf;
+}
+function lmLearn(k, lr) { const p = lmPredict(); for (let q = 0; q < K; q++) { const e = (q === k ? 1 : 0) - p[q], o = q * (NR + 1); if (Math.abs(e) < 1e-4) continue; for (let i = 0; i < NR; i++) B.Wout[o + i] += lr * e * r[i]; B.Wout[o + NR] += lr * e; } }
+function resStep(k, who) {
+  inV.fill(0); inV[(who === 'toi' ? 0 : K) + k] = 1;
+  if (gw.src >= 0) inV[2 * K + gw.src] = .6;
+  const n = needs(); for (let j = 0; j < n.length; j++) inV[2 * K + SRC.length + j] = n[j];   // ses besoins colorent ce qu'elle entend
+  for (let j = 0; j < EMO.length; j++) inV[2 * K + SRC.length + NEEDS.length + j] = emoT[j];   // tes émotions aussi
+  const gain = .6 + B.H.neo * .8, nr = new Float32Array(NR); let act = 0;
+  for (let i = 0; i < NR; i++) {
+    let s = Rb[i]; const o = i * KIN; for (let j = 0; j < KIN; j++) s += RW[o + j] * r[RI[o + j]];
+    const o2 = i * 6; for (let j = 0; j < 6; j++) s += RIw[o2 + j] * inV[RIi[o2 + j]] * gain;
+    nr[i] = .6 * r[i] + .4 * Math.tanh(s); act += Math.abs(nr[i]);
+  }
+  r = nr; regs.L = Math.max(regs.L, act / NR * 2);
+}
+const lrBase = () => .03 * (.3 + 1.6 * B.H.mnemo) * (B.H.rheo > .7 ? .3 : 1);
+
+/* ---------- perception d'une touche (la tienne ou la sienne) ---------- */
+function perceiveKey(k, who) {
+  if (asleep && who === 'toi') { resStep(k, who); return; }
+  const p = lmPredict(), pk = p[k], bits = -Math.log2(pk + 1e-6);
+  let am = 0; for (let q = 1; q < K; q++) if (p[q] > p[am]) am = q;
+  surpE = surpE * .92 + bits * .08;
+  if (who === 'toi') {   // métacognition : est-elle plus sûre d'elle quand elle a raison ?
+    const st = B.st, hit = am === k; st.lmN++;
+    st.accE = st.accE * .98 + (hit ? .02 : 0); B.freq[k]++;
+    let fm = 0, ft = 0; for (let q = 0; q < K; q++) { ft += B.freq[q]; if (B.freq[q] > fm) fm = B.freq[q]; } st.chE = fm / ft;
+    if (hit) st.confC = st.confC * .97 + p[am] * .03; else st.confW = st.confW * .97 + p[am] * .03;
+    if (st.lmN > 300 && st.accE > st.chE + .1) once('lm', 'Devine tes touches mieux que le hasard');
+    if (st.lmN > 300 && st.confC - st.confW > .1) once('meta', 'Est plus sûre d’elle quand elle a raison');
+  }
+  lmLearn(k, lrBase() * (who === 'elle' ? .1 : 1));   // décharge corollaire : sa propre voix est atténuée, elle apprend surtout de toi
+  resStep(k, who);
+  // modèle de soi : ce clavier qui s'allume, est-ce moi ?
+  agency(who === 'toi' ? 0 : 1, lastMotorKey === k && B.ticks - lastMotorT < 4, who === 'elle');
+  // système miroir : en se voyant taper, elle associe l'image d'une touche au geste qui la produit
+  if (who === 'elle') { const i = k * K + k; B.MI[i] += .12 * (1 + Math.max(0, B.H.da)) * (1 - B.MI[i]); regs.MI = Math.max(regs.MI, .6); }
+  const sal = (.25 + clamp(bits / 6) * .7) * (.6 + B.H.neo) * (who === 'toi' ? 1 : .6);
+  cands.push({ src: who === 'toi' ? 0 : 1, label: (who === 'toi' ? 'ta touche « ' : 'sa touche « ') + (KEYS[k] === ' ' ? 'espace' : KEYS[k]) + ' »', s: sal });
+  regs.AMY = Math.max(regs.AMY, clamp(bits / 6));
+}
+const ch = ['clavier de gauche', 'clavier de droite', 'encre noire', 'encre corail'];
+function agency(c, eff, truth) {   // c : 0-1 claviers, 2-3 encres ; chaque sens a sa propre copie d'efférence
+  const ek = c < 2 ? 'wE' : 'wE2', z = B.wA[c] + B[ek] * (eff ? 1 : 0), a = 1 / (1 + Math.exp(-z)), y = eff ? 1 : 0;
+  B.wA[c] += .08 * (y - a); if (eff) B[ek] += .08 * (y - a);
+  B.st.agE = B.st.agE * .98 + ((a > .5) === truth ? .02 : 0);
+  if (B.wA[1] > 1.4 && B.wA[0] < -.85) once('kb', 'A découvert que le clavier de droite, c’est elle');
+  if (B.wA[3] > 1.4 && B.wA[2] < -.85) once('ink', 'A découvert que l’encre corail, c’est elle');
+}
+
+/* ---------- toi ---------- */
+const kbHTML = id => ROWS.map(row => `<div>${[...row].map(k => `<b data-k="${k}">${k}</b>`).join('')}</div>`).join('') + `<div><b class="wide" data-k=" ">espace</b><b data-k="⏎">⏎</b></div>`;
+$('#kbT').innerHTML = kbHTML(); $('#kbE').innerHTML = kbHTML();
+const flash = (kb, k) => { const el = $(`#${kb} [data-k="${CSS.escape(k)}"]`); if (!el) return; el.classList.add('on'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), 220); };
+const inp = $('#in');
+function userKey(c) {
+  const k = norm(c); if (k === null) return;
+  flash('kbT', k); lastUserT = B.ticks; userKeysRecent++; B.st.heard++;
+  B.H.thermo = clamp(B.H.thermo + .006);
+  perceiveKey(KI.get(k), 'toi');
+}
+inp.addEventListener('beforeinput', e => { if (e.inputType === 'insertText' && e.data) for (const c of e.data) userKey(c); });
+inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendUser(); } });
+$('#kbT').addEventListener('click', e => { const b = e.target.closest('b'); if (!b) return; const k = b.dataset.k; if (k === '⏎') sendUser(); else { inp.value += k; userKey(k); } });
+function sendUser() {
+  const txt = inp.value.trim(); inp.value = ''; if (!txt) return;
+  userKey('⏎'); say('toi', txt);
+  userMsgT = B.ticks; B.H.thermo = clamp(B.H.thermo + .18); B.H.rheo = Math.max(0, B.H.rheo - .05);
+  for (const w of txt.toLowerCase().split(/[^\p{L}']+/u)) if (w.length >= 3) {
+    userWords.add(w);
+    const i = vocabIdx(w); if (i < 0) continue;
+    for (const sh of recentShapes) if (B.ticks - sh.t < 80) assoc(sh.act, i);   // une forme vue autour du mot
+    recentWords.push({ i, t: B.ticks });
+    const sf = shapeFor(i);
+    if (sf && sf.s > .25) { imagine = { p: sf.p, w, t: B.ticks }; cands.push({ src: 2, label: `« ${w} » lui fait imaginer une forme`, s: .75 }); regs.TE = 1; }
+  }
+  recentWords = recentWords.filter(x => B.ticks - x.t < 80);
+  echo = { s: [...txt.toLowerCase()].map(norm).filter(c => c !== null), ptr: 0 };
+  episode('toi', txt.toLowerCase(), .3);
+  cands.push({ src: 0, label: `ton message « ${txt.slice(0, 40)} »`, s: 1 });
+  social();
+  if (asleep && B.H.rheo > .5) wake('Tes messages l’ont réveillée');
+}
+function social() {   // tu as réagi juste après elle : c'est une récompense sociale
+  if (lastSaid && !lastSaid.soc && B.ticks - lastSaid.t < 150) { reward(.4 * (.5 + B.H.thermo), lastSaid.act, lastSaid.f); lastSaid.soc = true; }
+}
+function say(who, txt) {
+  B.chat.push({ who, txt }); if (B.chat.length > 60) B.chat.shift();
+  const el = document.createElement('div'); el.className = 'msg ' + who; el.textContent = txt; $('#log').appendChild(el);
+  $('#log').scrollTop = 1e9;
+}
+function sys(txt) { const el = document.createElement('div'); el.className = 'msg sys'; el.textContent = txt; $('#log').appendChild(el); $('#log').scrollTop = 1e9; }
+
+/* nourrir, câliner */
+$('#bFeed').onclick = () => {
+  const before = B.H.phago; B.H.phago = Math.max(0, B.H.phago - .55);
+  if (before < .15) B.H.rheo = clamp(B.H.rheo + .15);   // trop nourrie
+  B.H.thermo = clamp(B.H.thermo + .05); lastUserT = B.ticks; social(); sys('Tu lui donnes à manger');
+};
+function hug(amount) {
+  B.H.thermo = clamp(B.H.thermo + amount); B.H.rheo = Math.max(0, B.H.rheo - amount * 1.2); lastUserT = B.ticks; hugT = B.ticks;
+  if (asleep) B.H.rheo = Math.max(0, B.H.rheo - amount);
+}
+$('#bHug').onclick = () => { hug(.15); social(); sys('Tu la câlines'); };
+const EFFECT = {   // contagion émotionnelle : ce que ton émotion fait à ses hormones
+  joie: { da: .3, thermo: .08, rheo: -.05 }, tendresse: { thermo: .15, rheo: -.15 }, tristesse: { thermo: .03, rheo: .05, acedine: .1, neo: -.05 },
+  colere: { rheo: .25, thermo: -.05 }, peur: { rheo: .2, neo: .1 }, surprise: { neo: .3, da: .05 } };
+$('#emo').innerHTML = EMO.map(([k, l, c]) => `<button data-e="${k}" style="--c:${c}"><i></i>${l.replace(/^de (la |l’)?/, '')}</button>`).join('');
+$('#emo').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const j = EMO.findIndex(x => x[0] === b.dataset.e), [k, l] = EMO[j];
+  emoT.fill(0); emoT[j] = 1; emoFlash = { c: EMO[j][2], t: performance.now() };
+  for (const [h, v] of Object.entries(EFFECT[k])) B.H[h] = h === 'da' ? clamp(B.H[h] + v, -1, 1) : clamp(B.H[h] + v);
+  regs.AMY = 1; lastUserT = B.ticks; B.st.emo = (B.st.emo || 0) + 1;
+  sys('Tu lui envoies ' + l); cands.push({ src: 6, label: 'ta ' + (l.replace(/^de (la |l’)?/, '')), s: .9 });
+  episode('toi', '', .3); social();
+  if (asleep && (k === 'colere' || k === 'peur')) wake('Ton émotion l’a réveillée');
+});
+const av = $('#av'); let avM = null;
+av.addEventListener('pointermove', e => { const now = performance.now(); if (avM) { const sp = Math.hypot(e.clientX - avM.x, e.clientY - avM.y) / (now - avM.t) * 1000; if (sp < 400) hug(.004); else if (sp > 2500) B.H.rheo = clamp(B.H.rheo + .01); } avM = { x: e.clientX, y: e.clientY, t: now }; });
+
+/* dessin */
+const pad = $('#pad'), px = pad.getContext('2d');
+let mine = null;
+const ptOf = e => { const r = pad.getBoundingClientRect(); return [clamp((e.clientX - r.left) / r.width), clamp((e.clientY - r.top) / r.height)]; };
+pad.addEventListener('pointerdown', e => { try { pad.setPointerCapture(e.pointerId); } catch {} mine = { who: 'toi', pts: [ptOf(e)] }; strokes.push(mine); canvasDirty = true; });
+pad.addEventListener('pointermove', e => { if (!mine) return; mine.pts.push(ptOf(e)); canvasDirty = true; if (mine.pts.length % 4 === 0) agency(2, drawingNow, false); });
+pad.addEventListener('pointerup', () => {
+  if (!mine) return;
+  if (mine.pts.length > 2) {
+    userDrewT = B.ticks; lastUserT = B.ticks; B.lastUserStroke = mine.pts.slice(); agency(2, drawingNow, false); visDirty = true; social(); episode('dessin', '', .2);
+    const { p, act } = seeShape(mine.pts, 'toi');
+    for (const w of recentWords) if (B.ticks - w.t < 80) assoc(act, w.i);   // un mot entendu autour du dessin
+    recentShapes.push({ act, t: B.ticks }); recentShapes = recentShapes.filter(x => B.ticks - x.t < 80);
+    const wf = wordForActs(act);
+    if (wf && wf.s > .1) {
+      const sure = wf.s > .25; evoke = { w: wf.w, p, t: B.ticks, s: wf.s };
+      cands.push({ src: 2, label: sure ? `ton dessin lui évoque « ${wf.w} »` : `ton dessin ressemble un peu à « ${wf.w} »`, s: .5 + wf.s }); regs.TE = 1;
+      if (wf.p !== p) once('gen:' + wf.w, `A reconnu « ${wf.w} » dans une forme qu’elle n’avait encore jamais associée à ce mot`);
+    }
+  }
+  mine = null;
+});
+$('#bClear').onclick = () => { strokes.length = 0; canvasDirty = true; visDirty = true; };
+function drawPad() {
+  const w = pad.clientWidth, h = pad.clientHeight, d = devicePixelRatio || 1;
+  if (pad.width !== Math.round(w * d)) { pad.width = Math.round(w * d); pad.height = Math.round(h * d); }
+  px.setTransform(d, 0, 0, d, 0, 0); px.clearRect(0, 0, w, h); px.lineCap = 'round'; px.lineJoin = 'round';
+  for (const s of strokes) { px.strokeStyle = s.who === 'toi' ? '#1d2424' : '#ff6a3d'; px.lineWidth = s.who === 'toi' ? 3 : 3.5; px.beginPath(); s.pts.forEach((p, i) => i ? px.lineTo(p[0] * w, p[1] * h) : px.moveTo(p[0] * w, p[1] * h)); px.stroke(); }
+  if (stroke) { const p = stroke.plan[Math.min(stroke.i, stroke.plan.length - 1)]; px.fillStyle = '#ff6a3d'; px.beginPath(); px.arc(p[0] * w, p[1] * h, 5, 0, 6.3); px.fill(); }
+}
+
+/* ---------- cortex visuel : apprend des formes par compétition ---------- */
+function raster(list, shape) {
+  const v = new Float32Array(shape ? 144 : VIS), n = shape ? 12 : 16;
+  for (const s of list) {
+    let pts = s.pts, off = !shape && s.who === 'elle' ? 256 : 0;
+    if (shape) { let x0 = 1, y0 = 1, x1 = 0, y1 = 0; for (const p of pts) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); } const sc = Math.max(x1 - x0, y1 - y0, .02); pts = pts.map(p => [(p[0] - x0) / sc * .999, (p[1] - y0) / sc * .999]); }
+    for (const p of pts) v[off + Math.min(n - 1, p[1] * n | 0) * n + Math.min(n - 1, p[0] * n | 0)] = 1;
+  }
+  let z = 0; for (const x of v) z += x * x; z = Math.sqrt(z) || 1; for (let i = 0; i < v.length; i++) v[i] /= z; return v;
+}
+const cos = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
+function see() {
+  if (!strokes.length) return;
+  const x = raster(strokes); let best = 0, bs = -1;
+  for (let p = 0; p < NP; p++) { let s = 0, z = 0; const o = p * VIS; for (let i = 0; i < VIS; i++) { s += B.P[o + i] * x[i]; z += B.P[o + i] ** 2; } s /= Math.sqrt(z) || 1; if (s > bs) { bs = s; best = p; } }
+  visNov = clamp(1 - bs); const lr = .15 * (.3 + B.H.mnemo), o = best * VIS;
+  for (let i = 0; i < VIS; i++) B.P[o + i] += lr * (x[i] - B.P[o + i]);
+  regs.V = Math.max(regs.V, .3 + visNov * .7);
+  cands.push({ src: 2, label: visNov > .45 ? 'un dessin nouveau' : `une forme qu’elle connaît (n° ${best + 1})`, s: (.2 + visNov * .8) * (.6 + B.H.neo) });
+}
+
+/* ---------- voie ventrale : des traits visuels comme dans V1, V2, V4 ----------
+   orientations (par rapport à l'axe de la forme), courbures douces ou angles, fermeture, allongement, coins, enroulement */
+function resample(pts, n = 48) {
+  const d = [0]; for (let i = 1; i < pts.length; i++) d.push(d[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const L = d[d.length - 1] || 1e-9, out = []; let j = 0;
+  for (let k = 0; k < n; k++) { const t = k / (n - 1) * L; while (j < d.length - 2 && d[j + 1] < t) j++; const u = (t - d[j]) / ((d[j + 1] - d[j]) || 1e-9); out.push([pts[j][0] + (pts[j + 1][0] - pts[j][0]) * u, pts[j][1] + (pts[j + 1][1] - pts[j][1]) * u]); }
+  return { pts: out, L };
+}
+function feat(raw) {
+  if (raw.length < 3) raw = [...raw, ...raw, ...raw];
+  const { pts, L } = resample(raw), n = pts.length;
+  let mx = 0, my = 0; for (const p of pts) { mx += p[0]; my += p[1]; } mx /= n; my /= n;
+  let A = 0, Bc = 0, Cc = 0; for (const p of pts) { const X = p[0] - mx, Y = p[1] - my; A += X * X; Bc += X * Y; Cc += Y * Y; }
+  const th = .5 * Math.atan2(2 * Bc, A - Cc), tr = A + Cc, l1 = tr / 2 + Math.sqrt(Math.max(0, tr * tr / 4 - (A * Cc - Bc * Bc))), l2 = Math.max(1e-9, tr - l1);
+  const ori = new Array(8).fill(0), turn = [0, 0, 0]; let corners = 0, wind = 0;
+  for (let i = 1; i < n; i++) { let a = Math.atan2(pts[i][1] - pts[i - 1][1], pts[i][0] - pts[i - 1][0]) - th + Math.PI / 16; a = ((a % Math.PI) + Math.PI) % Math.PI; ori[Math.min(7, a / Math.PI * 8 | 0)]++; }
+  for (let i = 2; i < n - 2; i++) {
+    const a1 = Math.atan2(pts[i][1] - pts[i - 2][1], pts[i][0] - pts[i - 2][0]), a2 = Math.atan2(pts[i + 2][1] - pts[i][1], pts[i + 2][0] - pts[i][0]);
+    let t = a2 - a1; while (t > Math.PI) t -= 2 * Math.PI; while (t < -Math.PI) t += 2 * Math.PI;
+    wind += t / 2; const at = Math.abs(t) * 57.3; turn[at < 35 ? 0 : at < 70 ? 1 : 2]++; if (Math.abs(t) > 1) corners++;
+  }
+  const closure = Math.max(0, 1 - Math.hypot(pts[0][0] - pts[n - 1][0], pts[0][1] - pts[n - 1][1]) / (L * .25 + 1e-9));
+  const no = ori.reduce((x, y) => x + y, 0) || 1, nt = turn.reduce((x, y) => x + y, 0) || 1;
+  return Float32Array.from([...ori.map(x => x / no * .8), turn[0] / nt * .6, turn[1] / nt * .6, turn[2] / nt * .9, closure * 1.3, Math.min(1, Math.log(Math.sqrt(l1 / l2)) / 2.5) * 2.4, Math.min(1, corners / 10) * 1.5, Math.min(1, Math.abs(wind) / 6.283) * 1.2]);
+}
+const simF = (f, o) => { let d = 0; for (let i = 0; i < NF; i++) d += (f[i] - B.PF[o + i]) ** 2; return Math.exp(-d / .5); };   // gradient de généralisation
+function normEx(pts) {   // un exemple mémorisé : la forme centrée, à taille 1
+  const { pts: q } = resample(pts, 32); let x0 = 9, y0 = 9, x1 = -9, y1 = -9;
+  for (const p of q) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
+  const sc = Math.max(x1 - x0, y1 - y0, 1e-6), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  return q.map(p => [+((p[0] - cx) / sc).toFixed(3), +((p[1] - cy) / sc).toFixed(3)]);
+}
+function seeShape(pts, who) {   // renvoie la catégorie gagnante et l'activation de toutes : les représentations se chevauchent
+  const f = feat(pts), act = new Float32Array(NS); let best = -1, bs = 0;
+  for (let p = 0; p < NS; p++) { if (!B.useS[p]) continue; act[p] = simF(f, p * NF); if (act[p] > bs) { bs = act[p]; best = p; } }
+  if (bs < .6) {   // vraiment nouveau : une catégorie neuve plutôt que d'en déformer une ancienne
+    let free = -1; for (let p = 0; p < NS; p++) if (!B.useS[p]) { free = p; break; }
+    if (free >= 0) { B.PF.set(f, free * NF); B.EX[free] = normEx(pts); B.useS[free] = 1; act[free] = 1; assocDirty = true; regs.V = 1; cands.push({ src: 2, label: 'une forme jamais vue', s: .7 }); return { p: free, act, novel: true }; }
+  }
+  const lr = (who === 'toi' ? .2 : .08) * (.3 + B.H.mnemo);
+  for (let p = 0; p < NS; p++) { if (!act[p]) continue; const k = lr * (p === best ? 1 : .3 * act[p] * act[p]), o = p * NF; for (let i = 0; i < NF; i++) B.PF[o + i] += k * (f[i] - B.PF[o + i]); }
+  if (who === 'toi' && bs > .8) B.EX[best] = normEx(pts);
+  B.useS[best]++; regs.V = Math.max(regs.V, .7); assocDirty = true;
+  return { p: best, act };
+}
+function protoPts(p) { const e = B.EX[p]; return e ? e.map(([x, y]) => [x + .5, y + .5]) : []; }
+
+/* ---------- cortex temporal : les mots et les formes qui arrivent ensemble se lient ---------- */
+function rasterPath(PS, p) {   // pour relire une mémoire de l'ancienne vision
+  const o = p * SH; let mx = 0; for (let i = 0; i < SH; i++) mx = Math.max(mx, PS[o + i]);
+  const cells = []; for (let i = 0; i < SH; i++) if (PS[o + i] > mx * .45) cells.push([(i % 12 + .5) / 12, ((i / 12 | 0) + .5) / 12]);
+  if (!cells.length) return []; cells.sort((a, b) => a[0] + a[1] - b[0] - b[1]); const path = [cells.shift()];
+  while (cells.length) { const l = path[path.length - 1]; let k = 0, bd = 9; cells.forEach((c, j) => { const d = Math.hypot(c[0] - l[0], c[1] - l[1]); if (d < bd) { bd = d; k = j; } }); path.push(cells.splice(k, 1)[0]); }
+  return path;
+}
+function vocabIdx(w) { let i = B.vocab.indexOf(w); if (i < 0 && B.vocab.length < NW) { B.vocab.push(w); i = B.vocab.length - 1; } return i; }
+function assoc(act, i) { for (let p = 0; p < NS; p++) { if (act[p] < .2) continue; const j = p * NW + i; B.A[j] += .25 * (.3 + B.H.mnemo) * act[p] * (1 - B.A[j]); } regs.TE = 1; assocDirty = true; }
+function wordForActs(act) {   // un mot évoqué par toutes les catégories actives, chacune selon sa ressemblance
+  let best = null, bs = 0, bp = -1;
+  for (let p = 0; p < NS; p++) { if (act[p] < .2) continue; const wf = wordFor(p); if (wf && act[p] * wf.s > bs) { bs = act[p] * wf.s; best = wf.w; bp = p; } }
+  return best ? { w: best, s: bs, p: bp } : null;
+}
+function wordFor(p) {   // le mot le plus propre à cette forme (un mot lié à toutes les formes ne dit rien)
+  let best = null, bs = 0;
+  for (let i = 0; i < B.vocab.length; i++) { let m = 0; for (let q = 0; q < NS; q++) m += B.A[q * NW + i]; const sc = B.A[p * NW + i] - m / NS; if (sc > bs) { bs = sc; best = i; } }
+  return best === null ? null : { w: B.vocab[best], s: bs };
+}
+function shapeFor(i) {
+  let best = null, bs = 0;
+  for (let p = 0; p < NS; p++) { let m = 0; for (let j = 0; j < B.vocab.length; j++) m += B.A[p * NW + j]; const sc = B.A[p * NW + i] - m / Math.max(1, B.vocab.length); if (sc > bs) { bs = sc; best = p; } }
+  return best === null ? null : { p: best, s: bs };
+}
+/* ---------- cervelet : son corps dessine de travers à la naissance, elle apprend à compenser ---------- */
+function bias() { const g = mulberry(B.seed + 7); return { s0: .55 + g() * .15, r0: (g() < .5 ? -1 : 1) * (.25 + g() * .2) }; }
+function motor(rel, c) {   // rel : forme voulue, centrée ; c : où la poser
+  const b = bias(), sc = b.s0 * B.cb.s, rot = b.r0 + B.cb.r, cs = Math.cos(rot), sn = Math.sin(rot), sig = .045 * (1 - B.cb.prec) + B.H.rheo * .02;
+  let nx = 0, ny = 0;
+  return rel.map(([x, y]) => { nx = nx * .8 + (Math.random() - .5) * sig; ny = ny * .8 + (Math.random() - .5) * sig; return [clamp(c[0] + (x * cs - y * sn) * sc + nx), clamp(c[1] + (x * sn + y * cs) * sc + ny)]; });
+}
+function geom(pts) {
+  let cx = 0, cy = 0; for (const p of pts) { cx += p[0]; cy += p[1]; } cx /= pts.length; cy /= pts.length;
+  let a = 0, b = 0, c = 0; for (const p of pts) { const x = p[0] - cx, y = p[1] - cy; a += x * x; b += x * y; c += y * y; } a /= pts.length; b /= pts.length; c /= pts.length;
+  const tr = a + c, det = a * c - b * b, l1 = tr / 2 + Math.sqrt(Math.max(0, tr * tr / 4 - det)), l2 = Math.max(1e-6, tr - l1);
+  return { cx, cy, size: Math.sqrt(tr), ang: .5 * Math.atan2(2 * b, a - c), elong: Math.sqrt(l1 / l2) };
+}
+function cerebellum(made, target) {   // compare le geste fait au geste voulu, corrige la prochaine fois (pas besoin de dopamine)
+  const m = geom(made), t = geom(target); if (t.size < .01) return;
+  const ratio = clamp(m.size / t.size, .2, 5), lr = .35 * (.5 + B.H.mnemo), cb = B.cb;
+  cb.s = clamp(cb.s * Math.pow(ratio, -lr), .3, 4);
+  let dA = m.ang - t.ang; while (dA > Math.PI / 2) dA -= Math.PI; while (dA < -Math.PI / 2) dA += Math.PI;
+  const wR = clamp((Math.min(m.elong, t.elong) - 1.2) / 1.5);
+  cb.r -= lr * dA * wR;
+  cb.prec += .04 * (1 - cb.prec); cb.n++;
+  cb.eS = cb.n === 1 ? ratio - 1 : cb.eS * .7 + (ratio - 1) * .3;
+  if (wR > .3) cb.eR = cb.n === 1 ? dA : cb.eR * .7 + dA * .3;
+  regs.CB = 1;
+  if (cb.n > 5 && Math.abs(cb.eS) < .12) once('cb', 'Son cervelet a corrigé la taille de ses gestes');
+}
+
+/* ---------- hippocampe : épisodes marqués par l'émotion, rejoués la nuit ---------- */
+function episode(who, txt, base) {
+  const tag = clamp(B.H.mnemo * (1 - .5 * B.H.rheo) + base);
+  B.eps.push({ who, txt, tag, n: needs() }); if (B.eps.length > 150) B.eps.shift();
+  regs.HC = Math.max(regs.HC, tag);
+}
+
+/* ---------- ganglions de la base : choisir quoi faire, apprendre de la dopamine ---------- */
+function feats() {
+  const n = needs(), H = B.H, t = B.ticks;
+  const ev = evoke && t - evoke.t < 120, im = imagine && t - imagine.t < 120;
+  return [1, clamp(userKeysRecent / 10), clamp(1 - (t - userMsgT) / 100), Math.max(clamp(1 - (t - userDrewT) / 100), im ? .9 : 0), H.neo, H.thermo, H.rheo, H.acedine, n[1], echo || ev ? 1 : 0, Math.max(n[0], n[2], n[3]), H.phago, n[2], n[4]];
+}
+function choose() {
+  const f = feats(), q = B.bg.map(w => w.reduce((s, x, i) => s + x * f[i], 0)), T = .25;
+  if (lastSaid && lastSaid.act === 'parler' && B.ticks - lastSaid.t < 200 && !echo && f[10] < .6) q[1] -= 2;   // elle vient de parler : un temps de repos, sauf besoin pressant
+  const ex = q.map(v => Math.exp(v / T)), z = ex.reduce((a, b) => a + b, 0); let u = Math.random() * z, a = 0;
+  while (a < 3 && (u -= ex[a]) > 0) a++;
+  if (ACTS[a] !== act) cands.push({ src: 5, label: ['l’envie d’écouter', 'l’envie de parler', 'l’envie de dessiner', 'l’envie de rêvasser'][a], s: .4 });
+  act = ACTS[a]; actF = f; actT = B.ticks; regs.BG = 1;
+  if (act === 'parler') startTyping();
+  if (act === 'dessiner') startStroke();
+  if (act === 'rêvasser') recall();
+}
+function reward(rw, a, f) {   // erreur de prédiction de la récompense : renforce ou affaiblit le choix
+  if (!f) return; const ai = ACTS.indexOf(a), w = B.bg[ai];
+  const q = w.reduce((s, x, i) => s + x * f[i], 0), d = rw - q;
+  for (let i = 0; i < w.length; i++) w[i] = clamp(w[i] + .08 * d * f[i], -3, 3);
+  B.H.da = clamp(B.H.da + d, -1, 1); if (rw > .05) B.st.rewards++;
+}
+
+/* ---------- cortex moteur : taper (pleurer, imiter, parler) ---------- */
+function startTyping() {
+  typing = { txt: '', keys: [], next: 2, need: needs(), el: null };
+  if (!echo && evoke && B.ticks - evoke.t < 120) { echo = { s: [...evoke.w].map(norm).filter(c => c !== null), ptr: 0, evoked: evoke.w, str: clamp(evoke.s * 3.5, .3, 1) }; evoke = null; }
+}
+function typeTick() {
+  if (!typing) return;
+  if (--typing.next > 0) return;
+  const n = needs(), H = B.H, urge = Math.max(n[0], n[2], n[3]);
+  typing.next = Math.max(1, Math.round(3 + H.acedine * 4 - H.neo - urge * 2));
+  const p = lmPredict(), logit = new Float32Array(K), T = .5 + H.neo * .6 + urge * .4;
+  const lmW = clamp(B.st.accE * 4, .2, 2);
+  let dn = 0; for (let j = 1; j < 5; j++) if (n[j] > n[dn]) dn = j;
+  for (let k = 0; k < K; k++) logit[k] = lmW * Math.log(p[k] + 1e-4) + 3 * B.NK[dn * K + k] * n[dn];
+  if (echo && echo.ptr < echo.s.length) {   // imitation : le système miroir traduit ta touche vue en geste
+    const t = KI.get(echo.s[echo.ptr]); for (let k = 0; k < K; k++) logit[k] += 7 * B.MI[t * K + k] * (.5 + H.thermo) * (echo.str || 1);
+    regs.MI = Math.max(regs.MI, B.MI[t * K + t]);
+  }
+  const recent = typing.keys.slice(-5);   // adaptation neuronale : un geste qui vient d'être répété perd de sa force
+  for (const k of recent) logit[k] -= .9;
+  if (typing.keys.length && Math.random() < urge * .5) logit[typing.keys[typing.keys.length - 1]] += 3;   // un besoin pressant : elle répète, comme on pleure
+  const limit = echo ? echo.s.length + 1 : 6 + urge * 10, over = typing.keys.length - limit;
+  logit[KI.get('⏎')] += over > 0 ? 3 + over * 1.5 : echo && echo.ptr < echo.s.length ? -4 : -1;
+  let best = 0, bv = -1e9;
+  for (let k = 0; k < K; k++) { const g = -Math.log(-Math.log(Math.random() + 1e-9) + 1e-9), v = logit[k] / T + g; if (v > bv) { bv = v; best = k; } }
+  press(best);
+}
+function press(k) {
+  lastMotorKey = k; lastMotorT = B.ticks; regs.MO = 1; pressT = performance.now();
+  flash('kbE', KEYS[k]); perceiveKey(k, 'elle');
+  if (echo) echo.ptr++;
+  if (KEYS[k] === '⏎' || typing.keys.length > 40) return finishTyping();
+  typing.keys.push(k); typing.txt += KEYS[k];
+  if (!typing.el) { typing.el = document.createElement('div'); typing.el.className = 'msg elle typing'; $('#log').appendChild(typing.el); }
+  typing.el.textContent = typing.txt; $('#log').scrollTop = 1e9;
+}
+function finishTyping() {
+  const t = typing; typing = null; if (!t) return;
+  if (t.el) t.el.remove();
+  const txt = t.txt.trim(); act = 'écouter'; actT = B.ticks;
+  if (!txt) return;
+  say('elle', txt); B.st.said++;
+  let rw = 0;
+  if (echo && echo.s.length) {
+    const sim = dice(echo.s.join(''), txt); rw += sim;
+    if (echo.evoked) { if (sim > .6) { B.st.named = (B.st.named || 0) + 1; once('nom:' + echo.evoked, `A nommé ton dessin : « ${txt} »`); } }
+    else { B.st.imit = B.st.imit * .8 + sim * .2; if (sim > .7 && echo.s.length >= 3) once('imit1', `A imité ton message pour la première fois : « ${txt} »`); }
+  }
+  for (const w of txt.split(/[^\p{L}']+/u)) if (w.length >= 3 && userWords.has(w)) once('mot:' + w, `A dit son premier mot venu de toi : « ${w} »`);
+  echo = null;
+  reward(rw, 'parler', actF);
+  lastSaid = { t: B.ticks, act: 'parler', f: actF, keys: t.keys, need: t.need };
+  episode('elle', txt, .1);
+  cands.push({ src: 1, label: `ses propres mots « ${txt.slice(0, 30)} »`, s: .5 });
+}
+function dice(a, b) {
+  const bg = s => { const m = new Map(); for (let i = 0; i < s.length - 1; i++) { const g = s.slice(i, i + 2); m.set(g, (m.get(g) || 0) + 1); } return m; };
+  if (a.length < 2 || b.length < 2) return a === b ? 1 : 0;
+  const A = bg(a), Bm = bg(b); let inter = 0; for (const [g, c] of A) inter += Math.min(c, Bm.get(g) || 0);
+  return 2 * inter / (a.length - 1 + b.length - 1);
+}
+// quand un besoin baisse juste après qu'elle a "parlé", ce qu'elle a dit devient le mot de ce besoin
+function needRelief(n0, n1) {
+  let gain = 0;
+  for (let j = 0; j < n0.length; j++) {
+    const d = n0[j] - n1[j]; if (d <= .02) continue; gain += d;
+    if (lastSaid && B.ticks - lastSaid.t < 200 && lastSaid.need[j] > .4) {
+      for (const k of lastSaid.keys) B.NK[j * K + k] = clamp(B.NK[j * K + k] + .6 * d / lastSaid.keys.length * (1 + Math.max(0, B.H.da)));
+      if (d > .1 && lastSaid.keys.length) once('besoin' + j, `A appris qu’on lui répond quand elle dit « ${lastSaid.keys.map(k => KEYS[k]).join('')} » pour ${NEED_FEEL[NEEDS[j][0]]}`);
+    }
+  }
+  if (gain > .02) { B.H.da = clamp(B.H.da + gain * 1.5, -1, 1); if (lastSaid) reward(gain * 2, lastSaid.act, lastSaid.f); }
+}
+
+/* ---------- dessiner ---------- */
+function startStroke() {
+  const L = B.lastUserStroke, H = B.H; let plan;
+  const place = () => [.25 + Math.random() * .5, .25 + Math.random() * .5];
+  if (imagine && B.ticks - imagine.t < 120) {   // dessiner ce qu'un mot lui fait imaginer
+    const pts = protoPts(imagine.p);
+    if (pts.length > 2) { plan = motor(pts.map(([x, y]) => [(x - .5) * .4, (y - .5) * .4]), place()); plan.imagined = imagine; }
+    imagine = null;
+  }
+  if (!plan && L && Math.random() < .5 + H.thermo * .5) {   // imiter ton dernier trait : son cervelet corrige ses biais au fil des essais
+    const g = geom(L), c = [clamp(g.cx + (Math.random() - .5) * .4, .15, .85), clamp(g.cy + (Math.random() - .5) * .3, .15, .85)];
+    plan = motor(L.map(p => [p[0] - g.cx, p[1] - g.cy]), c);
+    plan.imit = true;
+  } else if (!plan) {   // gribouiller
+    let x = Math.random(), y = Math.random(), a = Math.random() * 6.3; plan = [];
+    for (let i = 0; i < 20 + Math.random() * 30; i++) { a += (Math.random() - .5) * (1 + H.neo * 2); x = clamp(x + Math.cos(a) * .02); y = clamp(y + Math.sin(a) * .02); plan.push([x, y]); }
+  }
+  stroke = { plan, i: 0, s: { who: 'elle', pts: [] } }; strokes.push(stroke.s); drawingNow = true;
+  const hers = strokes.filter(x => x.who === 'elle'); if (hers.length > 8) strokes.splice(strokes.indexOf(hers[0]), 1);   // ses vieux traits s'effacent
+}
+function strokeTick() {
+  if (!stroke) return;
+  const n = 1 + Math.round(B.H.neo * 2);
+  for (let q = 0; q < n && stroke.i < stroke.plan.length; q++) stroke.s.pts.push(stroke.plan[stroke.i++]);
+  canvasDirty = true; regs.MO = Math.max(regs.MO, .7);
+  if (stroke.i % 3 === 0) agency(3, true, true);
+  if (stroke.i >= stroke.plan.length) {
+    let rw = 0;
+    if (stroke.plan.imit && B.lastUserStroke) { const sim = cos(raster([{ pts: stroke.s.pts }], 1), raster([{ pts: B.lastUserStroke }], 1)); rw += sim * .8; if (sim > .6) once('dessin', 'A reproduit la forme d’un de tes dessins'); cerebellum(stroke.s.pts, B.lastUserStroke); }
+    const seen = stroke.s.pts.length > 2 ? seeShape(stroke.s.pts, 'elle').p : -1;
+    if (stroke.plan.imagined && seen === stroke.plan.imagined.p) { rw += .3; B.st.imagined = (B.st.imagined || 0) + 1; once('imag:' + stroke.plan.imagined.w, `A dessiné ce que « ${stroke.plan.imagined.w} » lui évoque`); }
+    reward(rw, 'dessiner', actF); lastSaid = { t: B.ticks, act: 'dessiner', f: actF, keys: [], need: needs() };
+    stroke = null; drawingNow = false; visDirty = true; act = 'écouter'; actT = B.ticks;
+  }
+}
+
+/* ---------- rêvasser : un souvenir remonte ---------- */
+function recall() {
+  if (!B.eps.length) return;
+  let e = B.eps[0]; for (const x of B.eps) if (x.tag * Math.random() > e.tag * Math.random()) e = x;
+  regs.HC = 1;
+  cands.push({ src: 4, label: e.txt ? `un souvenir : « ${e.txt.slice(0, 34)} »` : 'le souvenir d’un dessin', s: .3 + e.tag * .6 });
+}
+
+/* ---------- sommeil : rejeu, consolidation, oubli, rêve ---------- */
+function sleep() {
+  asleep = true; B.nights++; if (typing) finishTyping(); stroke = null;
+  const keep = B.eps.filter(e => e.tag >= .25); B.st.forgot += B.eps.length - keep.length;
+  replayQ = keep.sort((a, b) => b.tag - a.tag); B.eps = [];
+  B.dreamShapes = []; dreamDirty = true;
+  sys('Elle s’endort'); if (B.nights === 1) once('nuit', 'Première nuit de sommeil');
+}
+function sleepTick() {
+  if (B.ticks % 6 === 0 && replayQ.length) {   // rejeu : l'hippocampe réenseigne la journée au cortex
+    const e = replayQ.shift(); regs.HC = 1;
+    if (e.txt) { const keep = r; r = new Float32Array(NR); for (const c of e.txt) { const k = KI.get(norm(c)); if (k === undefined) continue; lmLearn(k, lrBase() * 2 * e.tag); resStep(k, e.who); } r = keep; }
+    cands.push({ src: 4, label: e.txt ? `un rêve : « ${e.txt.slice(0, 34)} »` : 'un rêve de dessin', s: .5 });
+  }
+  if (B.ticks % 40 === 0) B.dream = dreamText();
+  if (B.ticks % 70 === 0 && B.dreamShapes.length < 6) {   // imagination : son cortex visuel produit des formes de lui-même
+    let best = -1, bv = 0;
+    for (let p = 0; p < NS; p++) { if (!B.useS[p]) continue; const wf = wordFor(p), v = Math.log(1 + B.useS[p]) * (1 + (wf ? wf.s * 4 : 0)) * Math.random(); if (v > bv) { bv = v; best = p; } }
+    if (best >= 0) { const wf = wordFor(best), w = wf && wf.s > .25 ? wf.w : ''; B.dreamShapes.push({ p: best, w }); dreamDirty = true; regs.V = 1; cands.push({ src: 4, label: w ? `rêve d’une forme : « ${w} »` : 'rêve d’une forme', s: .55 }); }
+  }
+}
+function dreamText() {
+  const keep = r; r = new Float32Array(NR); let out = '';
+  for (let i = 0; i < 40; i++) { const p = lmPredict(); let u = Math.random(), k = 0; while (k < K - 1 && (u -= p[k]) > 0) k++; if (KEYS[k] === '⏎') break; out += KEYS[k]; resStep(k, 'elle'); }
+  r = keep; return out.trim();
+}
+function wake(why) { asleep = false; replayQ = []; sys(why || 'Elle se réveille'); }
+
+/* ---------- espace de travail global : un seul contenu gagne et se diffuse partout ---------- */
+function gwTick() {
+  const n = needs();
+  NEEDS.forEach(([key], j) => { if (n[j] > .55) cands.push({ src: 3, label: NEED_FEEL[key], s: (n[j] - .4) * 1.3 }); });
+  if (B.H.da > .3) cands.push({ src: 3, label: 'le plaisir d’une réussite', s: B.H.da });
+  const th = .22 + B.H.somno * .45; gw.s *= .9;
+  let best = null; for (const c of cands) if (!best || c.s > best.s) best = c;
+  cands = [];
+  if (best && best.s > th && (best.s > gw.s * 1.1 || best.label === gw.label)) {
+    if (best.label !== gw.label) {
+      B.st.ign++; if (best.src === 3) B.st.body++;
+      // modèle de son attention : avait-elle prévu ce qui allait occuper sa conscience ?
+      if (gwPrevF) { const pr = spPredict(gwPrevF); let am = 0; for (let i = 1; i < SRC.length; i++) if (pr[i] > pr[am]) am = i; B.st.spE = B.st.spE * .97 + (am === best.src ? .03 : 0); B.st.spBase = B.st.spBase * .97 + (best.src === gw.src ? .03 : 0); spLearn(gwPrevF, best.src); }
+      stream.unshift({ t: Date.now(), label: best.label }); if (stream.length > 30) stream.pop();
+      if (best.src === 0 || best.src === 2) episode(best.src === 0 ? 'toi' : 'dessin', '', .05);
+      gwPrevF = spFeat(best.src); regs.GW = 1;
+    }
+    gw = { ...best };
+  } else if (gw.s < th * .7) gw = { src: -1, label: '', s: 0 };
+}
+const spFeat = src => { const H = B.H, f = [H.neo, H.phago, H.thermo, H.rheo, H.acedine, H.somno, H.mnemo]; for (let i = 0; i < SRC.length; i++) f.push(i === src ? 1 : 0); f.push(1); return f; };
+function spPredict(f) { const z = [], o = f.length; for (let c = 0; c < SRC.length; c++) { let s = 0; for (let i = 0; i < o; i++) s += B.SP[c * SPD + i] * f[i]; z.push(Math.exp(s)); } const t = z.reduce((a, b) => a + b, 0); return z.map(v => v / t); }
+function spLearn(f, y) { const p = spPredict(f); for (let c = 0; c < SRC.length; c++) { const e = (c === y ? 1 : 0) - p[c]; for (let i = 0; i < f.length; i++) B.SP[c * SPD + i] += .1 * e * f[i]; } }
+
+/* ---------- hypothalamus : les besoins montent, les hormones suivent ---------- */
+function body(dt) {
+  const H = B.H, t = B.ticks, since = (t - lastUserT) / 10;
+  const n0 = prevNeed || needs();
+  H.phago = clamp(H.phago + dt / (asleep ? 1800 : 900));
+  H.somno = clamp(H.somno + (asleep ? -dt / 70 : dt / 600 * (1 + regs.L * .5)));
+  H.thermo = clamp(H.thermo - H.thermo * dt / 120);
+  const stress = (userKeysRecent > 8 ? .25 : 0) + (H.phago > .85 ? .05 : 0) + (since > 300 ? .01 : 0);
+  H.rheo = clamp(H.rheo + stress * dt - H.rheo * dt / 15 - H.thermo * .015 * dt);
+  H.acedine += (clamp(since / 120) * (1 - H.neo) * (asleep ? 0 : 1) - H.acedine) * dt / 20;
+  H.neo += (clamp(surpE / 5 + visNov * .5 + (since < 3 ? .2 : 0)) - H.neo) * dt / 3;
+  regs.AMY = Math.max(regs.AMY * .9, H.rheo);
+  H.mnemo += (clamp(Math.max(regs.AMY, H.rheo * .6, H.da, since < 2 ? .4 : 0)) - H.mnemo) * dt / 1.5;
+  H.lethase += ((asleep ? 1 : 0) - H.lethase) * dt / 3;
+  H.da *= Math.exp(-dt / 1.2);
+  for (let j = 0; j < emoT.length; j++) emoT[j] *= Math.exp(-dt / 12);
+  visNov *= Math.exp(-dt / 4); userKeysRecent *= Math.exp(-dt / 1);
+  const n1 = needs(); needRelief(n0, n1); prevNeed = n1;
+  if (!asleep && H.somno > .85) sleep();
+  if (asleep && H.somno < .08 && !replayQ.length) wake();
+  regs.HY = Math.max(regs.HY * .95, Math.max(...n1) * .8);
+}
+
+/* ---------- une "pensée" toutes les 100 ms ---------- */
+function tick() {
+  const dt = .1; B.ticks++; if (!asleep) B.awake++;
+  body(dt);
+  if (asleep) sleepTick();
+  else {
+    const dur = B.ticks - actT;
+    if ((act === 'écouter' && dur > 25) || (act === 'rêvasser' && dur > 12) || (act === 'parler' && !typing) || (act === 'dessiner' && !stroke)) choose();
+    if (act === 'parler') typeTick();
+    if (act === 'dessiner') strokeTick();
+    if (act === 'écouter' && dur === 25) reward(0, 'écouter', actF);
+  }
+  if (visDirty && ++sinceVis > 5) { sinceVis = 0; visDirty = false; see(); }
+  gwTick();
+  for (const k in regs) regs[k] *= .93;
+}
+
+/* ---------- le corps visible ---------- */
+const ax = av.getContext('2d');
+function drawAv(t) {   // Journey : un cercle de lumière. Couleur, respiration, halo et frémissement disent son état.
+  const w = av.clientWidth, d = devicePixelRatio || 1; if (av.width !== Math.round(w * d)) { av.width = av.height = Math.round(w * d); }
+  ax.setTransform(d, 0, 0, d, 0, 0); ax.clearRect(0, 0, w, w);
+  const H = B.H, n = needs(), cx = w / 2, cy = w / 2, urge = Math.max(n[0], n[2], n[3]);
+  const arousal = asleep ? 0 : Math.max(H.neo * .7, H.rheo, urge * .8), rate = asleep ? .5 : .9 + arousal * 2.6;
+  const R = w * (.27 + .018 * Math.sin(t * rate * 2) + (1 - H.phago) * .02);
+  const C = [[120, 220, 200, .8], [255, 180, 100, H.phago * .8], [255, 95, 85, H.rheo * 1.6], [255, 150, 200, H.thermo], [140, 130, 255, asleep ? 1.6 : H.somno * .6], [110, 190, 255, H.neo * .5], [255, 215, 90, Math.max(0, H.da) * 1.2]];
+  let cr = 0, cg = 0, cb = 0, s = 0; for (const [a, b, c, wt] of C) { cr += a * wt; cg += b * wt; cb += c * wt; s += wt; } cr = cr / s | 0; cg = cg / s | 0; cb = cb / s | 0;
+  const dim = asleep ? .55 : 1 - H.somno * .3;
+  const halo = ax.createRadialGradient(cx, cy, R * .8, cx, cy, R * (1.5 + H.thermo * .5));   // halo : la chaleur du lien avec toi
+  halo.addColorStop(0, `rgba(${cr},${cg},${cb},${(.25 + H.thermo * .45) * dim})`); halo.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
+  ax.fillStyle = halo; ax.fillRect(0, 0, w, w);
+  const path = new Path2D(), N = 64, jit = H.rheo * .05 + urge * .02;   // le stress fait frémir son contour
+  for (let i = 0; i <= N; i++) { const a = i / N * 6.283, rr = R * (1 + jit * Math.sin(a * 9 + t * 11) * Math.sin(a * 4 - t * 7)); i ? path.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr) : path.moveTo(cx + rr, cy); }
+  const g = ax.createRadialGradient(cx - R * .25, cy - R * .3, R * .05, cx, cy, R);
+  g.addColorStop(0, `rgba(${Math.min(255, cr + 70)},${Math.min(255, cg + 70)},${Math.min(255, cb + 70)},${dim})`); g.addColorStop(1, `rgba(${cr * .7 | 0},${cg * .7 | 0},${cb * .7 | 0},${dim})`);
+  ax.fillStyle = g; ax.fill(path);
+  const since = performance.now() - pressT;   // elle tape : des ondes partent d'elle
+  if (since < 600) { ax.strokeStyle = `rgba(255,255,255,${.5 * (1 - since / 600)})`; ax.lineWidth = 2; ax.beginPath(); ax.arc(cx, cy, R * (1 + since / 600 * .6), 0, 6.3); ax.stroke(); }
+  if (emoFlash) { const e = (performance.now() - emoFlash.t) / 900; if (e > 1) emoFlash = null; else { ax.strokeStyle = emoFlash.c; ax.globalAlpha = 1 - e; ax.lineWidth = 3; ax.beginPath(); ax.arc(cx, cy, R * (1.9 - e * .9), 0, 6.3); ax.stroke(); ax.globalAlpha = 1; } }
+  if (!asleep && gw.src >= 0) {   // une lueur sur son bord indique où se porte son attention
+    const look = [Math.PI, Math.PI * .8, 0, Math.PI / 2, -Math.PI / 2, -Math.PI * .25, Math.PI * 1.2][gw.src];
+    ax.fillStyle = `rgba(255,255,255,${.35 + regs.GW * .5})`; ax.beginPath(); ax.arc(cx + Math.cos(look) * R * .82, cy + Math.sin(look) * R * .82, 3 + regs.GW * 2, 0, 6.3); ax.fill();
+  }
+}
+
+/* ---------- le carnet ---------- */
+const bars = (id, list) => { $(id).innerHTML = list.map(([k, n, d, c]) => `<div class="h"><span>${n}<small>${d}</small></span><div class="track"><span id="b-${k}" style="background:${c}"></span></div><output id="o-${k}"></output></div>`).join(''); };
+bars('#hs', HORM);
+bars('#needs', NEEDS.map(([k, n]) => [k, n, { faim: 'Lui donner à manger', sommeil: 'Elle dort quand c’est trop', compagnie: 'Lui parler, la câliner', reconfort: 'La câliner, rester calme', stimulation: 'Lui montrer du nouveau' }[k], '#ff6a3d']));
+const REG = [['V', 'Cortex visuel', 'voit le dessin'], ['TE', 'Cortex temporal', 'relie les mots et les formes'], ['CB', 'Cervelet', 'corrige ses gestes'], ['L', 'Cortex du langage', 'réservoir récurrent, prédit les touches'], ['MI', 'Système miroir', 'touche vue, geste fait'], ['MO', 'Cortex moteur', 'tape, dessine'], ['BG', 'Ganglions de la base', 'choisit quoi faire'], ['HC', 'Hippocampe', 'souvenirs, rejeu nocturne'], ['AMY', 'Amygdale', 'ce qui compte, la surprise'], ['HY', 'Hypothalamus', 'besoins, hormones'], ['GW', 'Espace de travail', 'la prise de conscience']];
+bars('#regs', REG.map(([k, n, d]) => ['r' + k, n, d, '#1fa883']));
+const setBar = (k, v) => { const b = document.getElementById('b-' + k), o = document.getElementById('o-' + k); if (!b) return; b.style.width = clamp(v) * 100 + '%'; o.textContent = Math.round(clamp(v) * 100); };
+const pct = v => Math.round(v * 100) + ' %';
+function drawJournal() { const el = $('#journal'); if (!el || !B) return; el.innerHTML = ''; for (const j of B.journal) { const li = document.createElement('li'); li.textContent = j.txt; const sm = document.createElement('small'); sm.textContent = new Date(j.t).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); li.appendChild(sm); el.appendChild(li); } }
+function side() {
+  const H = B.H, st = B.st, n = needs();
+  HORM.forEach(([k]) => setBar(k, k === 'da' ? clamp(.5 + H.da / 2) : H[k]));
+  NEEDS.forEach(([k], j) => setBar(k, n[j]));
+  REG.forEach(([k]) => setBar('r' + k, regs[k]));
+  $('#gwNow').textContent = asleep && !gw.label ? 'Sommeil sans rêve' : gw.label || 'Rien n’émerge';
+  $('#gwList').innerHTML = stream.slice(0, 14).map(s => `<li><span>${new Date(s.t).toLocaleTimeString('fr-FR', { minute: '2-digit', second: '2-digit' })}</span><span>${s.label.replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';')}</span></li>`).join('');
+  const agShow = st.agE, kbSelf = B.wA[1] > 1.4 && B.wA[0] < -.85 ? 3 : 0, inkSelf = B.wA[3] > 1.4 && B.wA[2] < -.85 ? 3 : 0;
+  $('#self').innerHTML = [
+    ['Sait ce qui vient d’elle', pct(agShow), kbSelf > 2 ? 'Le clavier de droite, c’est elle.' : 'Ne distingue pas encore bien ses gestes des tiens.'],
+    ['Prévoit sa propre attention', pct(st.spE), `Si elle pariait sur « rien ne change » : ${pct(st.spBase)}`],
+    ['Sûre d’elle quand elle a raison', (st.confC - st.confW >= 0 ? '+' : '') + (st.confC - st.confW).toFixed(2).replace('.', ','), 'Confiance quand elle devine juste, moins confiance quand elle se trompe.'],
+    ['Devine ta prochaine touche', pct(st.accE), `Au hasard, elle aurait ${pct(st.chE)}`],
+    ['Imite tes messages', pct(st.imit), `Son système miroir : ${pct(mirrorLevel())} des touches maîtrisées`]
+  ].map(([a, b, c]) => `<div class="h" style="grid-template-columns:minmax(0,1fr) 4.4em"><span>${a}<small>${c}</small></span><output style="font-weight:800;color:var(--ink)">${b}</output></div>`).join('');
+  const mins = B.awake / 600;
+  const ind = [
+    ['Traitement récurrent', 'ok', 'Son cortex du langage est un réseau en boucle : chaque état dépend du précédent.'],
+    ['Espace de travail global', st.ign > 20 ? 'ok' : 'mid', `${st.ign} prises de conscience depuis sa naissance, diffusées à tout le cerveau.`],
+    ['Distinction entre soi et l’autre', kbSelf > 2 && inkSelf > 2 ? 'ok' : kbSelf > 2 || inkSelf > 2 ? 'mid' : '', `Reconnaît ses gestes : ${pct(agShow)}.`],
+    ['Modèle de sa propre attention', st.spE > st.spBase + .05 ? 'ok' : st.spE > .2 ? 'mid' : '', `Prévoit ce qui va occuper sa conscience : ${pct(st.spE)}.`],
+    ['Métacognition', st.confC - st.confW > .1 ? 'ok' : st.confC - st.confW > .03 ? 'mid' : '', 'Sait-elle quand elle sait ?'],
+    ['Agentivité', st.rewards > 10 ? 'ok' : 'mid', `${st.rewards} fois, une récompense a modifié ses choix.`],
+    ['Corps et intéroception', st.body > 5 ? 'ok' : 'mid', `${st.ign ? pct(st.body / st.ign) : '0 %'} de ses contenus conscients viennent de son corps.`]
+  ];
+  $('#ind').innerHTML = ind.map(([a, c, d]) => `<li><i class="${c}"></i><span>${a}<small>${d.replace(/[&<>]/g, '')}</small></span></li>`).join('');
+  $('#dream').textContent = B.dream || 'Elle n’a pas encore dormi.';
+  if (dreamDirty) { dreamDirty = false; thumbs('#dreamShapes', B.dreamShapes.map(d => [d.p, d.w])); }
+  if (assocDirty && B.ticks % 20 < 3) {
+    assocDirty = false; const L = [];
+    for (let p = 0; p < NS; p++) {
+      if (!B.useS[p]) continue; const wf = wordFor(p);
+      if (wf && wf.s > .15) { L.push([p, wf.w, wf.s]); continue; }
+      const act = new Float32Array(NS); for (let q = 0; q < NS; q++) if (B.useS[q] && q !== p) act[q] = simF(B.PF.subarray(p * NF, p * NF + NF), q * NF);
+      const g = wordForActs(act); if (g && g.s > .1) L.push([p, '≈ ' + g.w, g.s * .9]);
+    }
+    L.sort((a, b) => b[2] - a[2]); thumbs('#assoc', L.slice(0, 10), 'Pas encore d’association. Dessine en écrivant ce que c’est.');
+  }
+  const bb = bias(), cb = B.cb;
+  $('#cbHint').textContent = `À la naissance, son geste dessine ${Math.round((1 - bb.s0) * 100)} % trop petit et penche de ${Math.round(Math.abs(bb.r0) * 57.3)}°. Chaque fois qu'elle imite un de tes traits, il compare et corrige.`;
+  $('#cb').innerHTML = [['Erreur de taille', cb.n ? (cb.eS >= 0 ? '+' : '') + Math.round(cb.eS * 100) + ' %' : '?'], ['Erreur d’inclinaison', cb.n ? Math.round(cb.eR * 57.3) + '°' : '?'], ['Précision du trait', pct(cb.prec)], ['Essais', cb.n]].map(([a, b]) => `<div class="h" style="grid-template-columns:minmax(0,1fr) 4.4em"><span>${a}</span><output style="font-weight:800;color:var(--ink)">${b}</output></div>`).join('');
+  $('#age').textContent = 'Âge : ' + (mins < 60 ? Math.floor(mins) + ' min' : Math.floor(mins / 60) + ' h ' + Math.floor(mins % 60) + ' min') + ' d’éveil';
+  $('#nights').textContent = B.nights + (B.nights > 1 ? ' nuits' : ' nuit');
+  let dn = 0; for (let j = 1; j < 5; j++) if (n[j] > n[dn]) dn = j;
+  $('#mood').textContent = asleep ? 'Elle dort' : typing ? (Math.max(n[0], n[2], n[3]) > .6 ? 'Elle pleure au clavier : ' + NEED_FEEL[NEEDS[dn][0]] : 'Elle tape') : stroke ? 'Elle dessine' : n[dn] > .6 ? 'Elle ressent ' + NEED_FEEL[NEEDS[dn][0]] : act === 'rêvasser' ? 'Elle rêvasse' : 'Elle t’écoute';
+}
+function thumbs(sel, list, empty) {
+  const el = $(sel); el.innerHTML = '';
+  if (!list.length && empty) { el.innerHTML = `<span class="hint">${empty}</span>`; return; }
+  for (const [p, w] of list) {
+    const f = document.createElement('figure'), c = document.createElement('canvas'); c.width = c.height = 128; f.appendChild(c);
+    const g = c.getContext('2d'), pts = protoPts(p); g.strokeStyle = '#ff6a3d'; g.lineWidth = 6; g.lineCap = g.lineJoin = 'round'; g.beginPath();
+    pts.forEach(([x, y], i) => i ? g.lineTo(14 + x * 100, 14 + y * 100) : g.moveTo(14 + x * 100, 14 + y * 100)); g.stroke();
+    if (w) { const b = document.createElement('b'); b.textContent = w; f.appendChild(b); }
+    el.appendChild(f);
+  }
+}
+const mirrorLevel = () => { let s = 0; for (let k = 0; k < K; k++) s += B.MI[k * K + k] > .5 ? 1 : 0; return s / K; };
+
+/* ---------- mémoire durable ---------- */
+const enc = (arr, sc) => { const q = new Int16Array(arr.length); for (let i = 0; i < arr.length; i++) q[i] = Math.max(-32767, Math.min(32767, Math.round(arr[i] * sc))); let s = ''; const u = new Uint8Array(q.buffer); for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
+const dec = (b, sc, n) => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); const q = new Int16Array(u.buffer), f = new Float32Array(n); for (let i = 0; i < n; i++) f[i] = q[i] / sc; return f; };
+function serialize() {
+  return { v: 2, seed: B.seed, born: B.born, ticks: B.ticks, awake: B.awake, nights: B.nights, H: B.H, Wout: enc(B.Wout, 2000), MI: enc(B.MI, 30000), NK: enc(B.NK, 30000), P: enc(B.P, 30000), SP: enc(B.SP, 2000), bg: B.bg, wA: B.wA, wE: B.wE, wE2: B.wE2, drawSkill: B.drawSkill, freq: Array.from(B.freq), st: B.st, eps: B.eps.slice(-80).map(e => ({ who: e.who, txt: e.txt.slice(0, 120), tag: +e.tag.toFixed(2), n: e.n.map(x => +x.toFixed(2)) })), journal: B.journal, chat: B.chat.slice(-40), dream: B.dream, words: [...userWords].slice(-300), PF: enc(B.PF, 10000), EX: B.EX, useS: Array.from(B.useS), savedAt: Date.now(), vocab: B.vocab, A: enc(B.A, 30000), cb: B.cb, dreamShapes: B.dreamShapes };
+}
+function restore(d) {
+  if (!d || d.v !== 2) return;
+  d = JSON.parse(JSON.stringify(d));   // les données lues sont figées : on travaille sur une copie
+  born(d.seed); B.journal = [];
+  Object.assign(B, { born: d.born, ticks: d.ticks, awake: d.awake, nights: d.nights, H: d.H, bg: d.bg, wA: d.wA, wE: d.wE, wE2: d.wE2 || 0, drawSkill: d.drawSkill, st: d.st, eps: d.eps || [], journal: d.journal || [], chat: d.chat || [], dream: d.dream || '' });
+  B.Wout = dec(d.Wout, 2000, K * (NR + 1)); B.MI = dec(d.MI, 30000, K * K); B.NK = dec(d.NK, 30000, NEEDS.length * K); B.P = dec(d.P, 30000, NP * VIS); B.SP = dec(d.SP, 2000, SRC.length * SPD); B.freq = Float32Array.from(d.freq);
+  userWords = new Set(d.words || []);
+  if (d.PF) { B.PF = dec(d.PF, 10000, NS * NF); B.EX = d.EX; }
+  else if (d.PS) {   // ancienne vision en pixels : ses formes apprises sont réinterprétées en traits visuels
+    const PS = dec(d.PS, 30000, NS * SH);
+    for (let p = 0; p < NS; p++) { if (!d.useS[p]) continue; const pts = rasterPath(PS, p); if (pts.length > 2) { B.PF.set(feat(pts), p * NF); B.EX[p] = normEx(pts); } }
+  }
+  if (d.useS) { B.useS = Float32Array.from(d.useS); B.vocab = d.vocab || []; B.A = dec(d.A, 30000, NS * NW); B.cb = d.cb; B.dreamShapes = d.dreamShapes || []; }
+  assocDirty = dreamDirty = true;
+  $('#log').innerHTML = ''; for (const m of B.chat) { const el = document.createElement('div'); el.className = 'msg ' + m.who; el.textContent = m.txt; $('#log').appendChild(el); }
+  $('#log').scrollTop = 1e9; drawJournal();
+}
+let store = null, canSave = false, saving = false;
+async function save() {
+  if (!canSave || saving) return; saving = true;
+  try { const data = serialize(); if (window.journeyHost) await window.journeyHost.save(JSON.stringify(data)); else if (store) await store.set(data); else localStorage.setItem('journey-v1', JSON.stringify(data)); } catch (e) { console.warn(e); }
+  saving = false;
+}
+async function initMemory() {
+  const setMem = t => $('#mem').textContent = 'Mémoire : ' + t;
+  if (window.journeyHost) {   // dans l'appli de bureau : sa mémoire est un fichier sur ton PC
+    try { const j = await window.journeyHost.load(); if (j) { const d = JSON.parse(j); restore(d); sys('Journey se souvient de toi'); if (d.savedAt) fastForward((Date.now() - d.savedAt) / 1000); } canSave = true; setMem('gardée sur ton PC'); }
+    catch (e) { setMem('illisible, rien ne sera écrasé'); console.warn(e); }
+    return;
+  }
+  try {
+    if (!window.claude || !window.claude.use) throw 0;
+    const [user, db] = await Promise.all([window.claude.use('user'), window.claude.use('db')]);
+    if (!user || !db) throw 0;
+    const id = await user.id(); store = db.doc('data/users/' + id + '/journey');
+    const snap = await Promise.race([store.get(), new Promise((_, rej) => setTimeout(() => rej('délai'), 10000))]);
+    if (snap.exists) { const d = snap.data(); restore(d); canSave = true; setMem('gardée dans ton compte'); sys('Journey se souvient de toi'); if (d.savedAt) fastForward((Date.now() - d.savedAt) / 1000); }
+    else if (!(snap.metadata && snap.metadata.fromCache)) { canSave = true; setMem('gardée dans ton compte'); }
+    else setMem('hors ligne, pas de sauvegarde pour l’instant');
+  } catch (e) {
+    store = null;
+    try { const j = localStorage.getItem('journey-v1'); if (j) { const d = JSON.parse(j); restore(d); sys('Journey se souvient de toi'); if (d.savedAt) fastForward((Date.now() - d.savedAt) / 1000); } canSave = true; setMem('gardée dans ce navigateur'); }
+    catch { setMem('pas de sauvegarde possible ici'); }
+  }
+}
+setInterval(save, 45000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+
+/* ---------- le temps passe aussi quand la page est fermée ----------
+   À ton retour, on rejoue son absence à gros pas : ses besoins montent, elle dort, elle rêve.
+   Comme en hibernation, ses besoins plafonnent pendant une longue absence : elle ne souffre pas de ne pas te voir. */
+function fastForward(sec) {
+  if (!(sec > 60)) return;
+  sec = Math.min(sec, 7 * 86400);
+  const H = B.H, dt = 10; let slept = 0, hungry = false;
+  if (typing) finishTyping(); stroke = null;
+  for (let t = 0; t < sec; t += dt) {
+    H.phago = Math.min(.8, H.phago + dt / (asleep ? 1800 : 900));
+    H.thermo -= H.thermo * dt / 120;
+    if (asleep) { H.somno -= dt / 70; if (H.somno < .08) asleep = false; }
+    else { H.somno += dt / 600; B.awake += dt * 10; if (H.somno > .85) { asleep = true; slept++; B.nights++; } }
+    H.acedine = Math.min(.7, H.acedine + (asleep ? 0 : dt / 300));
+    H.rheo = Math.min(.4, H.rheo + dt / 3000 - H.rheo * dt / 600);
+    if (H.phago > .7) hungry = true;
+    B.ticks += dt * 10;
+  }
+  H.neo = .3; H.da = 0; H.mnemo = .2; H.lethase = asleep ? 1 : 0; prevNeed = null;
+  if (slept) {   // ses nuits : rejeu des souvenirs les plus marquants, oubli des autres, rêves
+    const keep = B.eps.filter(e => e.tag >= .25).sort((a, b) => b.tag - a.tag).slice(0, 40); B.st.forgot += B.eps.length - keep.length; B.eps = [];
+    const kr = r;
+    for (const e of keep) if (e.txt) { r = new Float32Array(NR); for (const c of e.txt) { const k = KI.get(norm(c)); if (k === undefined) continue; lmLearn(k, lrBase() * 2 * e.tag); resStep(k, e.who); } }
+    r = kr; B.dream = dreamText(); B.dreamShapes = [];
+    for (let i = 0; i < 3; i++) { let best = -1, bv = 0; for (let p = 0; p < NS; p++) { if (!B.useS[p]) continue; const v = Math.log(1 + B.useS[p]) * Math.random(); if (v > bv) { bv = v; best = p; } } if (best >= 0) { const wf = wordFor(best); B.dreamShapes.push({ p: best, w: wf && wf.s > .25 ? wf.w : '' }); } }
+    dreamDirty = true;
+  }
+  const h = Math.floor(sec / 3600), m = Math.round(sec % 3600 / 60), dur = (h ? h + ' h ' : '') + m + ' min';
+  const txt = `Pendant ton absence (${dur}), ` + (slept ? `elle a fait ${slept > 1 ? slept + ' siestes' : 'une sieste'}` : 'elle est restée éveillée') + (hungry ? ', elle a eu faim' : '') + (H.acedine > .4 ? ' et elle s’est ennuyée de toi' : '') + '.';
+  note(txt); sys(txt); if (asleep) sys('Elle dort encore.');
+}
+
+/* ---------- copie de sa mémoire, à garder ou à restaurer ---------- */
+const memMsg = t => $('#memMsg').textContent = t;
+let dl = null; (async () => { try { if (window.claude && window.claude.use) dl = await window.claude.use('downloads'); } catch {} })();
+$('#bExp').onclick = async () => {
+  const day = new Date().toISOString().slice(0, 10), name = `journey-memoire-${day}.json`;
+  const data = JSON.stringify({ app: 'journey', exported: new Date().toISOString(), mem: serialize() });
+  if (dl) {
+    try { await dl.save({ filename: name, data }); memMsg('Mémoire sauvegardée dans tes téléchargements.'); return; }
+    catch (e) { if (e && e.code === 'declined') { memMsg('Sauvegarde annulée.'); return; } if (e && e.code === 'rate_limited') { memMsg('Une demande est déjà ouverte, réessaie dans un instant.'); return; } }
+  }
+  try {   // en dehors de Claude (fichier ouvert sur ton PC), un lien de téléchargement classique suffit
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' })); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    memMsg('Mémoire sauvegardée dans tes téléchargements.');
+  } catch { try { await navigator.clipboard.writeText(data); memMsg('Le téléchargement est bloqué ici : sa mémoire a été copiée dans ton presse-papiers. Colle-la dans un fichier .json.'); } catch { memMsg('Impossible de sauvegarder depuis cette page.'); } }
+};
+let pending = null;
+$('#bImp').onclick = () => $('#fImp').click();
+$('#fImp').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const j = JSON.parse(await f.text()), mem = j && j.app === 'journey' ? j.mem : j;
+    if (!mem || mem.v !== 2 || !mem.Wout) throw 0;
+    pending = mem;
+    const days = Math.round(mem.awake / 600), when = j.exported ? new Date(j.exported).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : 'date inconnue';
+    $('#dlg2Txt').textContent = `Cette mémoire date du ${when} : ${days} min d’éveil, ${mem.nights} nuit${mem.nights > 1 ? 's' : ''}. La Journey actuelle sera remplacée par celle-ci.`;
+    $('#dlg2').classList.add('on');
+  } catch { memMsg('Ce fichier ne contient pas une mémoire de Journey lisible.'); }
+};
+$('#d2No').onclick = () => { pending = null; $('#dlg2').classList.remove('on'); };
+$('#d2Yes').onclick = () => {
+  $('#dlg2').classList.remove('on'); if (!pending) return;
+  strokes.length = 0; stream = []; asleep = false; typing = null; stroke = null; echo = null; evoke = imagine = null; canvasDirty = true;
+  restore(pending); pending = null; save(); memMsg('Mémoire restaurée.'); sys('Journey retrouve ses souvenirs');
+};
+
+/* ---------- commandes ---------- */
+$('#bSpeed').onclick = e => { speed = speed === 1 ? 10 : 1; e.target.textContent = 'Temps ×' + speed; };
+$('#bNew').onclick = () => $('#dlg').classList.add('on');
+$('#dNo').onclick = () => $('#dlg').classList.remove('on');
+$('#dYes').onclick = () => { $('#dlg').classList.remove('on'); born((Math.random() * 2 ** 31) | 0); $('#log').innerHTML = ''; strokes.length = 0; stream = []; userWords = new Set(); asleep = false; typing = null; stroke = null; echo = null; canvasDirty = true; save(); };
+
+born((Math.random() * 2 ** 31) | 0);
+drawJournal();
+initMemory();
+let last = performance.now(), acc = 0, sideAcc = 0;
+// sa vie ne dépend plus de l'affichage : elle continue dans un onglet caché (le navigateur ralentit l'horloge, on rattrape le temps)
+let lastT = performance.now(), tAcc = 0;
+function advance() {
+  const now = performance.now(), el = now - lastT; lastT = now;
+  if (el > 600000) { fastForward(el / 1000); return; }   // ordinateur en veille ou onglet gelé longtemps
+  tAcc += el; let n = 0;
+  while (tAcc >= 100 && n < 6000) { tAcc -= 100; for (let i = 0; i < speed; i++) tick(); n++; }
+  if (n >= 6000) tAcc = 0;
+}
+setInterval(advance, 100);
+function frame(now) {
+  const dt = Math.min(250, now - last); last = now;
+  drawAv(now / 1000);
+  if (canvasDirty) { canvasDirty = false; drawPad(); }
+  sideAcc += dt; if (sideAcc > 250) { sideAcc = 0; side(); }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+window.__journey = () => ({ B, save, wordFor, shapeFor, geom, feat, seeShape, wordForActs, fastForward, needs: needs(), act, asleep, gw, typing, echo, userKey, sendUser: t => { inp.value = t; sendUser(); }, feed: () => $('#bFeed').click(), tick, mirrorLevel });
+}
+</script>
+</body></html>

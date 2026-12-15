@@ -1,0 +1,60 @@
+# Journey
+
+Journey est une créature artificielle en forme de cercle lumineux. Elle naît sans savoir parler, avec seulement des besoins : faim, sommeil, compagnie, réconfort, stimulation. Elle apprend comme un bébé, en imitant ce qu'elle te voit taper, en reliant les mots à ce qu'elle ressent et à ce que tu dessines, et en rêvant la nuit.
+
+Rien ne la force à interagir : elle a des penchants, et ce qu'elle vit les renforce ou les éteint.
+
+## Installer (une seule fois)
+
+Il te faut **Node.js** (version LTS, https://nodejs.org) et **Git** (https://git-scm.com).
+
+```
+git clone https://github.com/LeSeptembre/journey.git
+```
+
+Puis double-clique sur **Lancer.bat** dans le dossier `journey`. Le premier lancement installe Electron, en une ou deux minutes.
+
+## La faire vivre
+
+- Fermer la fenêtre ne l'arrête pas : elle continue de vivre dans la barre des tâches (l'icône en forme de cercle, parfois derrière la flèche ^). Un clic la rouvre.
+- Clic droit sur l'icône :
+  - **Chercher une mise à jour** : récupère la dernière version depuis GitHub ;
+  - **Lancer Journey au démarrage de Windows** : elle démarre avec ton PC, fenêtre cachée ;
+  - **Ouvrir le dossier de sa mémoire** ;
+  - **Quitter** : elle s'endort. À ton retour, son absence est rejouée (elle a eu faim, a fait des siestes, a rêvé).
+
+## Les mises à jour
+
+Le dépôt est privé : l'appli passe par ton `git`, qui connaît déjà tes identifiants GitHub. `Lancer.bat` cherche une mise à jour à chaque lancement, et le menu de l'icône le fait à la demande.
+
+**Sa mémoire n'est jamais dans le dépôt** et les mises à jour n'y touchent pas. Elle est dans `%APPDATA%\Journey\memoire.json`, avec une copie de sécurité par jour (les 14 dernières) dans `%APPDATA%\Journey\sauvegardes`.
+
+Tu peux aussi exporter ou restaurer sa mémoire depuis la carte « Sa mémoire », dans la page. Le fichier exporté marche avec la version en ligne et avec l'appli.
+
+## Son cerveau
+
+Tout est dans `app/index.html`, en JavaScript, sans bibliothèque. Les régions :
+
+| Région | Rôle | Réglée par |
+|---|---|---|
+| Cortex visuel (voie ventrale) | reconnaît les formes par leurs traits : orientations, courbes, angles, fermeture, allongement | Néophiline |
+| Cortex temporal | relie les mots et les formes, généralise aux formes ressemblantes | Mnémotropine |
+| Cortex du langage | réservoir récurrent de 240 neurones qui prédit la prochaine touche | Néophiline, Mnémotropine |
+| Système miroir | relie l'image d'une touche au geste qui la produit, appris en se voyant taper | Thermocytine |
+| Cortex moteur | tape, dessine, avec une adaptation qui évite de répéter en boucle | Acédine, besoins |
+| Cervelet | corrige les biais de ses gestes en comparant le trait fait au trait voulu | |
+| Ganglions de la base | choisissent quoi faire, apprennent de la dopamine | Dopamine |
+| Hippocampe | garde les épisodes marquants, les rejoue la nuit | Mnémotropine, Rhéocortine, Léthase |
+| Amygdale | repère ce qui compte, la surprise, le stress | Rhéocortine |
+| Hypothalamus | besoins et hormones | |
+| Espace de travail global | un seul contenu gagne et se diffuse à tout le cerveau | Somnogénine |
+| Modèle de soi | distingue ses gestes des tiens, prévoit sa propre attention, sait quand elle sait | |
+
+Sa propre voix est atténuée quand elle apprend (décharge corollaire), comme chez nous.
+
+## Les fichiers
+
+- `app/index.html` : Journey elle-même (cerveau, corps, interface). C'est ce fichier qu'on améliore.
+- `main.js` : l'appli de bureau (fenêtre, barre des tâches, mémoire, mises à jour).
+- `preload.js` : ce que la page peut demander à l'appli, c'est-à-dire lire et écrire sa mémoire.
+- `Lancer.bat` : mise à jour, installation et lancement.

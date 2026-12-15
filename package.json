@@ -1,0 +1,14 @@
+{
+  "name": "journey",
+  "productName": "Journey",
+  "version": "1.0.0",
+  "description": "Journey, une créature artificielle qui naît sans savoir parler et apprend comme un bébé.",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^45.0.0"
+  }
+}
