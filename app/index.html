@@ -3,139 +3,151 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Journey</title>
-<meta name="claude:search" content="Journey, une créature artificielle en forme de cercle lumineux, qui naît sans savoir parler et apprend comme un bébé : elle a des besoins (faim, sommeil, compagnie, réconfort, stimulation), pleure au clavier, et apprend par imitation en voyant les touches qu'on presse. On lui parle dans un tchat, on lui envoie des émotions, on dessine avec elle, on la nourrit et la câline. Son cerveau en régions (cortex, système miroir, hippocampe, amygdale, ganglions de la base) est réglé par des hormones, avec un espace de travail global, un modèle de soi et des indicateurs de conscience. Genre vie artificielle, Tamagotchi scientifique.">
+<meta name="claude:search" content="Journey : instrument d'observation d'une créature artificielle en forme de cercle lumineux, qui naît sans langage et apprend par imitation. Conversation au clavier, dessin partagé, émotions, besoins et hormones ; cerveau en régions (cortex visuel, temporal, inférotemporal, préfrontal, langage, système miroir, cervelet, ganglions de la base, hippocampe, amygdale, hypothalamus) avec espace de travail global, modèle de soi et indicateurs de conscience. Interface sobre en trois colonnes, style laboratoire.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f4f7f6,#0d1416);--ink:light-dark(#11201e,#e8f2f0);--mute:light-dark(#566664,#9db0ad);--card:light-dark(#ffffff,#152024);--line:light-dark(#dfe7e5,#26353a);--teal:#1fa883;--coral:#ff6a3d;--soft:light-dark(#eaf4f1,#1b2a2e)}
+:root{color-scheme:light dark;--bg:light-dark(#f3f3f0,#0e1012);--panel:light-dark(#ffffff,#16191c);--ink:light-dark(#16191c,#e6e8e9);--mute:light-dark(#6b7175,#8b9296);--line:light-dark(#e2e2dd,#262a2e);--soft:light-dark(#f0f0ec,#1d2125);--her:#ff6a3d;--you:light-dark(#16191c,#e6e8e9);--acc:#1fa883;--mono:"IBM Plex Mono",ui-monospace,Consolas,monospace}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:"Baloo 2",Nunito,sans-serif;line-height:1.05;margin:0}
-h2{font-size:21px;margin-bottom:10px}
-button{font:700 15px Nunito,system-ui,sans-serif;min-height:44px;padding:0 16px;border-radius:12px;border:0;cursor:pointer;background:var(--soft);color:var(--ink)}
-button:focus-visible,input:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
-.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px}
-.track{height:9px;background:var(--line);border-radius:6px;overflow:hidden}.track span{display:block;height:100%;width:0;border-radius:6px;transition:width .25s}
-.hint{font-size:13px;color:var(--mute);margin:0 0 8px}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2{margin:0;font-weight:600}h2{font-size:13px}
+button{font:500 13px "IBM Plex Sans",system-ui,sans-serif;min-height:34px;padding:0 12px;border-radius:7px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button:hover{background:var(--soft)}button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.track{height:5px;background:var(--line);border-radius:3px;overflow:hidden}.track span{display:block;height:100%;width:0;background:var(--mute);transition:width .25s}
+.hint{font-size:12px;color:var(--mute);margin:0}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
 
 <style>
-.top{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;align-items:center;padding-block:20px 16px}
-#av{width:150px;height:150px;border-radius:24px;background:radial-gradient(circle at 50% 40%,#1d5a66,#0a2026);touch-action:none}
-.top h1{font-size:clamp(34px,5vw,48px)}
-#mood{font-weight:700;color:var(--teal);margin:2px 0 6px;font-size:18px}
-.chips{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mute);margin-bottom:10px}
-.acts{display:flex;flex-wrap:wrap;gap:8px}
-.acts .care{background:var(--teal);color:#fff}
-@media(max-width:560px){.top{grid-template-columns:minmax(0,1fr)}#av{width:120px;height:120px}}
+.top{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.top h1{font-size:15px;letter-spacing:.01em}
+.top .meta{display:flex;gap:14px;flex-wrap:wrap;font:12px var(--mono);color:var(--mute)}
+.top .sp{flex:1}
+.lab{display:grid;gap:12px;padding:12px;grid-template-columns:minmax(0,1fr);max-width:1600px;margin:0 auto}
+@media(min-width:900px){.lab{grid-template-columns:280px minmax(0,1fr)}.right{grid-column:1/-1}}
+@media(min-width:1280px){.lab{grid-template-columns:280px minmax(0,1fr) 360px}.right{grid-column:auto}}
+.col{display:grid;gap:12px;align-content:start}
+.pn{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
+.pn>h2,.pn>details>summary{margin-bottom:8px}
+.hd{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}.hd h2{margin:0}
+details.pn>summary{list-style:none;cursor:pointer;font-weight:600;font-size:13px;display:flex;justify-content:space-between}
+details.pn>summary::after{content:"+";color:var(--mute);font-family:var(--mono)}details.pn[open]>summary::after{content:"−"}
+details.pn:not([open])>summary{margin-bottom:0}
+@media(max-width:899px){.col{display:contents}.lab>*,.col>*{order:9}.o1{order:1}.o2{order:2}.o3{order:3}.o4{order:4}.o5{order:5}.o6{order:6}#av{max-width:230px;margin:0 auto}}
 </style>
-<header class="wrap top">
-<canvas id="av" title="Passe doucement ta souris sur elle pour la câliner"></canvas>
-<div>
+<header class="top">
 <h1>Journey</h1>
-<div id="mood">Elle vient de naître</div>
-<div class="chips"><span id="age">Âge : 0 min</span><span id="nights">0 nuit</span><span id="mem">Mémoire : en attente</span></div>
-<div class="acts"><button class="care" id="bFeed">Lui donner à manger</button><button class="care" id="bHug">La câliner</button><button id="bSpeed">Temps ×1</button><button id="bNew">Nouvelle naissance</button></div>
-</div>
+<div class="meta"><span id="age">0 min</span><span id="nights">0 nuit</span><span id="mem">mémoire : …</span></div>
+<span class="sp"></span>
+<button id="bSpeed" title="Accélérer son temps">×1</button>
+<button id="bNew" title="Effacer cette instance et en faire naître une nouvelle">Réinitialiser</button>
 </header>
 
+<main class="lab">
+<div class="col">
 <style>
-.app{display:grid;gap:16px;grid-template-columns:minmax(0,1fr);padding-bottom:40px}
-@media(min-width:1000px){.app{grid-template-columns:minmax(0,1fr) 380px}}
-.duo{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
-@media(min-width:720px){.duo{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
-#log{height:300px;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:4px 2px 8px}
-.msg{max-width:85%;padding:6px 12px;border-radius:14px;overflow-wrap:anywhere;white-space:pre-wrap}
-.msg.toi{align-self:flex-end;background:var(--teal);color:#fff;border-bottom-right-radius:4px}
-.msg.elle{align-self:flex-start;background:light-dark(#ffe6dc,#3a2219);color:light-dark(#5a2210,#ffd3c2);border-bottom-left-radius:4px;font-family:ui-monospace,Consolas,monospace;font-size:15px}
-.msg.elle.typing{opacity:.7}
-.msg.sys{align-self:center;font-size:13px;color:var(--mute)}
-.emo{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.emo button{min-height:36px;padding:0 10px;font-size:13px;display:flex;align-items:center;gap:6px}
-.emo i{width:10px;height:10px;border-radius:50%;background:var(--c)}
-#in{width:100%;font:16px Nunito,sans-serif;padding:11px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin-top:8px}
-#pad{width:100%;aspect-ratio:4/3;border-radius:12px;background:light-dark(#fbfbf8,#f4f2ea);touch-action:none;display:block;cursor:crosshair;border:1px solid var(--line)}
-.row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
-.kbs{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
-@media(min-width:720px){.kbs{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
-.kb{display:grid;gap:4px}.kb div{display:flex;gap:4px;justify-content:center}
-.kb b{flex:1;max-width:36px;height:34px;display:grid;place-items:center;border-radius:7px;background:var(--soft);font:700 14px Nunito,sans-serif;transition:background .25s,color .25s;user-select:none}
-.kb b.wide{max-width:170px;flex:5}
-#kbT b{cursor:pointer}
-#kbT b.on{background:var(--teal);color:#fff;transition:none}
-#kbE b.on{background:var(--coral);color:#fff;transition:none}
+.stage{background:#0b0e11;border-color:#0b0e11;color:#e6e8e9;padding:0;overflow:hidden}
+#av{display:block;width:100%;aspect-ratio:1;touch-action:none}
+.stage .st{padding:10px 12px;border-top:1px solid #1e2328;display:grid;gap:8px}
+#mood{font:500 13px var(--mono);color:#ffb89f;min-height:1.2em}
+.stage .acts{display:flex;gap:6px}
+.stage button{flex:1;background:#151a1f;border-color:#262d33;color:#e6e8e9}.stage button:hover{background:#1c2329}
+.h{display:grid;grid-template-columns:9em minmax(0,1fr) 2.4em;gap:8px;align-items:center;padding:3px 0;font-size:13px}
+.h small{display:block;font-size:11px;color:var(--mute);line-height:1.2}
+.h output{text-align:right;font:12px var(--mono);color:var(--mute)}
 </style>
-<main class="wrap app">
-<div style="display:grid;gap:16px;align-content:start">
-<div class="duo">
-<section class="card"><h2>Parle-lui</h2>
+<section class="pn stage o1">
+<canvas id="av" title="Passer lentement le pointeur dessus : contact"></canvas>
+<div class="st"><div id="mood">…</div><div class="acts"><button id="bFeed" title="Fait baisser la Phagotropine">Nourrir</button><button id="bHug" title="Fait monter la Thermocytine, baisser la Rhéocortine">Câliner</button></div></div>
+</section>
+<section class="pn o3"><h2>Besoins</h2><div id="needs"></div></section>
+<section class="pn o6"><h2>Hormones</h2><div id="hs"></div></section>
+</div>
+
+<div class="col">
+<style>
+.duo{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:1100px){.duo{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+#log{height:330px;overflow:auto;display:flex;flex-direction:column;gap:4px;padding:2px 0 6px}
+.msg{max-width:88%;padding:5px 10px;border-radius:8px;overflow-wrap:anywhere;white-space:pre-wrap;font-size:14px}
+.msg.toi{align-self:flex-end;background:var(--soft);border:1px solid var(--line)}
+.msg.elle{align-self:flex-start;color:var(--her);font-family:var(--mono);border:1px solid color-mix(in srgb,var(--her) 35%,transparent)}
+.msg.elle.typing{opacity:.6}
+.msg.sys{align-self:center;font:11px var(--mono);color:var(--mute);padding:2px 0}
+.emo{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
+.emo button{min-height:28px;padding:0 8px;font-size:12px;display:flex;align-items:center;gap:5px}
+.emo i{width:7px;height:7px;border-radius:50%;background:var(--c)}
+#in{width:100%;font:14px "IBM Plex Sans",sans-serif;padding:9px 11px;border-radius:7px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+#pad{width:100%;aspect-ratio:4/3;border-radius:7px;background:#fbfbf8;touch-action:none;display:block;cursor:crosshair;border:1px solid var(--line)}
+.legend{display:flex;gap:12px;font:11px var(--mono);color:var(--mute)}.legend i{display:inline-block;width:10px;height:2px;vertical-align:middle;margin-right:5px}
+.kbs{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:760px){.kbs{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.kbs h3{font:500 11px var(--mono);color:var(--mute);margin:0 0 5px}
+.kb{display:grid;gap:3px}.kb div{display:flex;gap:3px;justify-content:center}
+.kb b{flex:1;max-width:30px;height:28px;display:grid;place-items:center;border-radius:5px;background:var(--soft);border:1px solid var(--line);font:500 12px var(--mono);transition:background .25s,color .25s;user-select:none}
+.kb b.wide{max-width:150px;flex:5}
+#kbT b{cursor:pointer}
+#kbT b.on{background:var(--ink);color:var(--panel);transition:none}
+#kbE b.on{background:var(--her);color:#fff;border-color:var(--her);transition:none}
+</style>
+<div class="duo o2">
+<section class="pn"><div class="hd"><h2>Conversation</h2><span class="hint" title="Elle perçoit chaque touche pressée, puis le message entier à l'envoi">touche par touche</span></div>
 <div id="log"></div>
-<div class="emo" id="emo" aria-label="Lui envoyer une émotion"></div>
-<input id="in" autocomplete="off" placeholder="Écris-lui, elle voit chaque touche que tu presses" aria-label="Message pour Journey">
+<div class="emo" id="emo" aria-label="Émotions"></div>
+<input id="in" autocomplete="off" placeholder="Message" aria-label="Message">
 </section>
-<section class="card"><h2>Dessinez ensemble</h2>
+<section class="pn"><div class="hd"><h2>Dessin</h2><button id="bClear">Effacer</button></div>
 <canvas id="pad"></canvas>
-<div class="row"><span class="hint" style="margin:0">Ton encre est noire, la sienne corail.</span><button id="bClear">Effacer</button></div>
+<div class="legend" style="margin-top:6px"><span><i style="background:var(--ink)"></i>toi</span><span><i style="background:var(--her)"></i>Journey</span></div>
 </section>
 </div>
-<section class="card"><h2>Vos claviers</h2>
-<p class="hint">Elle voit le tien s'allumer quand tu tapes. Le sien s'allume quand elle tape. Au début, elle ne sait même pas que le clavier de droite, c'est elle.</p>
-<div class="kbs"><div><h3 style="font-size:16px;margin-bottom:6px">Ton clavier</h3><div class="kb" id="kbT"></div></div><div><h3 style="font-size:16px;margin-bottom:6px">Son clavier</h3><div class="kb" id="kbE"></div></div></div>
+<section class="pn o4"><h2>Claviers</h2>
+<div class="kbs"><div><h3>le tien</h3><div class="kb" id="kbT"></div></div><div><h3>le sien</h3><div class="kb" id="kbE"></div></div></div>
 </section>
+<style>
+.thumbs{display:flex;flex-wrap:wrap;gap:8px}.thumbs figure{margin:0;display:grid;justify-items:center;gap:2px;font:11px var(--mono);color:var(--mute)}
+.thumbs canvas{width:56px;height:56px;border-radius:6px;background:#fbfbf8;border:1px solid var(--line)}.thumbs b{color:var(--ink);font-weight:500}
+#dream{font-family:var(--mono);color:var(--her);overflow-wrap:anywhere;margin:0 0 8px}
+</style>
 <div class="duo">
-<section class="card"><h2>Son journal</h2><ol id="journal"></ol></section>
-<div style="display:grid;gap:16px;align-content:start">
-<section class="card"><h2>Indicateurs de conscience</h2>
-<p class="hint">Les propriétés que les principales théories scientifiques associent à la conscience. Les cocher ne prouve pas qu'elle ressent quoi que ce soit : personne ne sait encore le mesurer.</p>
-<ul class="ind" id="ind"></ul></section>
-<section class="card"><h2>Son dernier rêve</h2><p class="hint">Ce que son cortex du langage produit tout seul pendant qu'elle dort, et les formes que son imagination dessine.</p><p id="dream">Elle n'a pas encore dormi.</p><div class="thumbs" id="dreamShapes"></div></section>
-<section class="card"><h2>Ce que les formes et les objets lui évoquent</h2><p class="hint">Son cortex temporal relie les mots que tu tapes aux formes que tu dessines au même moment. Dessine un rond en écrivant « rond », plusieurs fois. « ≈ » : une forme qui lui rappelle ce mot par ressemblance. Un dessin en plusieurs traits faits à la suite devient un seul objet, et le mot va à l'objet entier.</p><div class="thumbs" id="assoc"></div></section>
-<section class="card"><h2>Son cervelet</h2><p class="hint" id="cbHint"></p><div id="cb"></div></section>
-<section class="card"><h2>Sa mémoire</h2><p class="hint">Une copie de tout ce qu'elle est : ses connexions, ses souvenirs, son journal, vos derniers échanges. Garde-la en sécurité avant une mise à jour, ou pour l'emmener dans une autre version de Journey.</p>
-<div class="row" style="justify-content:flex-start"><button id="bExp">Sauvegarder sa mémoire</button><button id="bImp">Restaurer une mémoire</button><input type="file" id="fImp" accept=".json,application/json" hidden></div>
-<p class="hint" id="memMsg" style="margin:8px 0 0"></p></section>
-</div>
+<section class="pn"><h2>Associations mot ↔ forme</h2><div class="thumbs" id="assoc"></div></section>
+<section class="pn"><h2>Dernier rêve</h2><p id="dream">…</p><div class="thumbs" id="dreamShapes"></div></section>
 </div>
 </div>
 
+<div class="col right">
 <style>
-.side{display:grid;gap:16px;align-content:start}
-#gwNow{font:800 22px/1.15 "Baloo 2",sans-serif;color:var(--coral);margin:2px 0 8px;min-height:1.2em;overflow-wrap:anywhere}
-#gwList{list-style:none;margin:0;padding:0;display:grid;gap:3px;font-size:14px;max-height:190px;overflow:auto}
-#gwList li{display:grid;grid-template-columns:3.6em minmax(0,1fr);gap:6px;color:var(--mute)}
-#gwList li span:last-child{color:var(--ink);overflow-wrap:anywhere}
-.h{display:grid;grid-template-columns:8.4em minmax(0,1fr) 2.2em;gap:8px;align-items:center;padding:3px 0;font-weight:700;font-size:14px}
-.h small{display:block;font-weight:400;font-size:13px;color:var(--mute);line-height:1.2}
-.h output{text-align:right;color:var(--mute);font-weight:400;font-variant-numeric:tabular-nums}
-.ind{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-.ind li{display:grid;grid-template-columns:12px minmax(0,1fr);gap:8px;font-size:14px}
-.ind i{width:10px;height:10px;border-radius:50%;margin-top:6px;background:var(--line)}.ind i.ok{background:var(--teal)}.ind i.mid{background:#f0b429}
-.ind small{display:block;color:var(--mute);font-size:13px}
-#journal{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:14px}
-#journal li small{color:var(--mute);display:block;font-size:13px}
-.thumbs{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}.thumbs figure{margin:0;display:grid;justify-items:center;gap:2px;font-size:13px;color:var(--mute)}.thumbs canvas{width:64px;height:64px;border-radius:10px;background:light-dark(#fbfbf8,#f4f2ea);border:1px solid var(--line)}.thumbs b{color:var(--ink);font-weight:700}
-#dream{font-family:ui-monospace,Consolas,monospace;color:var(--coral);overflow-wrap:anywhere;margin:0}
+#gwNow{font:500 16px/1.3 var(--mono);color:var(--her);margin:0 0 8px;min-height:1.3em;overflow-wrap:anywhere}
+#gwList{list-style:none;margin:0;padding:0;display:grid;gap:2px;font:12px var(--mono);max-height:180px;overflow:auto}
+#gwList li{display:grid;grid-template-columns:3.4em minmax(0,1fr);gap:6px;color:var(--mute)}#gwList li span:last-child{color:var(--ink);overflow-wrap:anywhere}
+.ind{list-style:none;margin:0;padding:0;display:grid;gap:7px}
+.ind li{display:grid;grid-template-columns:10px minmax(0,1fr);gap:8px;font-size:13px}
+.ind i{width:7px;height:7px;border-radius:50%;margin-top:6px;background:var(--line)}.ind i.ok{background:var(--acc)}.ind i.mid{background:#d4a72c}
+.ind small{display:block;color:var(--mute);font-size:11px}
+#journal{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:13px;max-height:320px;overflow:auto}
+#journal li small{color:var(--mute);display:block;font:11px var(--mono)}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 </style>
-<aside class="side">
-<section class="card"><h2>Ce qui occupe sa conscience</h2>
-<p class="hint">Son espace de travail global : un seul contenu à la fois gagne la compétition entre ses régions, et il est alors diffusé à tout son cerveau.</p>
-<div id="gwNow">…</div><ol id="gwList"></ol></section>
-<section class="card"><h2>Ses besoins</h2><div id="needs"></div></section>
-<section class="card"><h2>Hormones</h2><div id="hs"></div></section>
-<section class="card"><h2>Régions de son cerveau</h2><div id="regs"></div></section>
-<section class="card"><h2>Ce qu'elle sait d'elle-même</h2><div id="self"></div></section>
-</aside>
+<section class="pn o5" title="Espace de travail global : un seul contenu gagne la compétition entre régions et se diffuse à tout le cerveau"><h2>Espace de travail global</h2><div id="gwNow">…</div><ol id="gwList"></ol></section>
+<details class="pn" open><summary>Régions</summary><div id="regs"></div></details>
+<details class="pn" open><summary>Modèle de soi</summary><div id="self"></div></details>
+<details class="pn"><summary>Cervelet</summary><p class="hint" id="cbHint" style="margin-bottom:6px"></p><div id="cb"></div></details>
+<details class="pn"><summary>Indicateurs de conscience</summary><ul class="ind" id="ind"></ul><p class="hint" style="margin-top:8px">Propriétés issues des théories scientifiques de la conscience. Leur présence n'établit pas une expérience vécue.</p></details>
+<details class="pn" open><summary>Journal</summary><ol id="journal"></ol></details>
+<details class="pn"><summary>Mémoire</summary>
+<div class="row"><button id="bExp">Exporter</button><button id="bImp">Importer</button><input type="file" id="fImp" accept=".json,application/json" hidden></div>
+<p class="hint" id="memMsg" style="margin-top:6px"></p></details>
+</div>
 </main>
 
 <style>
-#dlg,.dlg{position:fixed;inset:0;display:none;place-items:center;background:rgba(0,0,0,.45);padding:16px}
-#dlg.on,.dlg.on{display:grid}#dlg .card,.dlg .card{max-width:420px}
+#dlg,.dlg{position:fixed;inset:0;display:none;place-items:center;background:rgba(0,0,0,.5);padding:16px}
+#dlg.on,.dlg.on{display:grid}#dlg .pn,.dlg .pn{max-width:400px;display:grid;gap:10px}
+.dlg h2,#dlg h2{font-size:15px}.dlg p,#dlg p{margin:0}
 </style>
-<div id="dlg2" class="dlg"><div class="card"><h2>Restaurer cette mémoire ?</h2><p id="dlg2Txt"></p><div class="row"><button id="d2No">Annuler</button><button id="d2Yes" style="background:var(--coral);color:#fff">Restaurer</button></div></div></div>
-<div id="dlg"><div class="card"><h2>Nouvelle naissance ?</h2><p>Journey actuelle disparaîtra avec tout ce qu'elle a appris. Une nouvelle créature naîtra, sans aucun souvenir.</p><div class="row"><button id="dNo">Garder Journey</button><button id="dYes" style="background:var(--coral);color:#fff">Faire naître une nouvelle Journey</button></div></div></div>
+<div id="dlg2" class="dlg"><div class="pn"><h2>Importer cette mémoire</h2><p id="dlg2Txt"></p><div class="row" style="justify-content:flex-end"><button id="d2No">Annuler</button><button id="d2Yes" style="background:var(--her);border-color:var(--her);color:#fff">Importer</button></div></div></div>
+<div id="dlg"><div class="pn"><h2>Réinitialiser</h2><p>L'instance actuelle et tout ce qu'elle a appris seront effacés. Une nouvelle instance naîtra.</p><div class="row" style="justify-content:flex-end"><button id="dNo">Annuler</button><button id="dYes" style="background:var(--her);border-color:var(--her);color:#fff">Réinitialiser</button></div></div></div>
 
 <script>
 {
@@ -150,15 +162,15 @@ const norm = c => { c = c.toLowerCase(); if (KI.has(c)) return c; const d = c.no
 const NEEDS = [['faim', 'Faim'], ['sommeil', 'Sommeil'], ['compagnie', 'Compagnie'], ['reconfort', 'Réconfort'], ['stimulation', 'Stimulation']];
 const NEED_FEEL = { faim: 'la faim', sommeil: 'la fatigue', compagnie: 'le besoin de compagnie', reconfort: 'le besoin d’être rassurée', stimulation: 'l’ennui' };
 const HORM = [
-  ['neo', 'Néophiline', 'attention des cortex, envie d’explorer', '#4fb3ff'],
-  ['phago', 'Phagotropine', 'faim, rend le cortex moteur agité', '#ffb24a'],
-  ['thermo', 'Thermocytine', 'lien avec toi, renforce le système miroir', '#ff6fa8'],
-  ['rheo', 'Rhéocortine', 'stress, renforce l’amygdale, gêne l’hippocampe', '#ff4a3d'],
-  ['acedine', 'Acédine', 'ennui, ralentit le cortex moteur', '#c2a57c'],
-  ['somno', 'Somnogénine', 'sommeil, éteint l’espace de travail', '#9a86ff'],
-  ['mnemo', 'Mnémotropine', 'vitesse d’apprentissage et de mémorisation', '#2bb894'],
-  ['lethase', 'Léthase', 'oubli des souvenirs faibles en dormant', '#8fa3b0'],
-  ['da', 'Dopamine', 'récompense : renforce ce qui a marché', '#f0b429']];
+  ['neo', 'Néophiline', 'curiosité, gain cortical', '#4fb3ff'],
+  ['phago', 'Phagotropine', 'faim', '#ffb24a'],
+  ['thermo', 'Thermocytine', 'lien, système miroir', '#ff6fa8'],
+  ['rheo', 'Rhéocortine', 'stress', '#ff4a3d'],
+  ['acedine', 'Acédine', 'ennui, lenteur motrice', '#c2a57c'],
+  ['somno', 'Somnogénine', 'pression de sommeil', '#9a86ff'],
+  ['mnemo', 'Mnémotropine', 'taux d’apprentissage', '#2bb894'],
+  ['lethase', 'Léthase', 'oubli nocturne', '#8fa3b0'],
+  ['da', 'Dopamine', 'erreur de récompense', '#f0b429']];
 const SRC = ['tes mots', 'ses propres mots', 'le dessin', 'son corps', 'un souvenir', 'une intention', 'tes émotions'];
 const EMO = [['joie', 'de la joie', '#f0b429'], ['tendresse', 'de la tendresse', '#ff6fa8'], ['tristesse', 'de la tristesse', '#4f7bd8'], ['colere', 'de la colère', '#e5484d'], ['peur', 'de la peur', '#8e6bd8'], ['surprise', 'de la surprise', '#2bb894']];
 const emoT = new Float32Array(EMO.length);   // l'émotion perçue colore ce qu'elle entend pendant quelques secondes
@@ -306,7 +318,7 @@ function sendUser() {
   episode('toi', txt.toLowerCase(), .3);
   cands.push({ src: 0, label: `ton message « ${txt.slice(0, 40)} »`, s: 1 });
   social();
-  if (asleep && B.H.rheo > .5) wake('Tes messages l’ont réveillée');
+  if (asleep && B.H.rheo > .5) wake('réveil (messages)');
 }
 function social() {   // tu as réagi juste après elle : c'est une récompense sociale
   if (lastSaid && !lastSaid.soc && B.ticks - lastSaid.t < 150) { reward(.4 * (.5 + B.H.thermo), lastSaid.act, lastSaid.f); lastSaid.soc = true; }
@@ -322,13 +334,13 @@ function sys(txt) { const el = document.createElement('div'); el.className = 'ms
 $('#bFeed').onclick = () => {
   const before = B.H.phago; B.H.phago = Math.max(0, B.H.phago - .55);
   if (before < .15) B.H.rheo = clamp(B.H.rheo + .15);   // trop nourrie
-  B.H.thermo = clamp(B.H.thermo + .05); lastUserT = B.ticks; social(); sys('Tu lui donnes à manger');
+  B.H.thermo = clamp(B.H.thermo + .05); lastUserT = B.ticks; social(); sys('repas');
 };
 function hug(amount) {
   B.H.thermo = clamp(B.H.thermo + amount); B.H.rheo = Math.max(0, B.H.rheo - amount * 1.2); lastUserT = B.ticks; hugT = B.ticks;
   if (asleep) B.H.rheo = Math.max(0, B.H.rheo - amount);
 }
-$('#bHug').onclick = () => { hug(.15); social(); sys('Tu la câlines'); };
+$('#bHug').onclick = () => { hug(.15); social(); sys('câlin'); };
 const EFFECT = {   // contagion émotionnelle : ce que ton émotion fait à ses hormones
   joie: { da: .3, thermo: .08, rheo: -.05 }, tendresse: { thermo: .15, rheo: -.15 }, tristesse: { thermo: .03, rheo: .05, acedine: .1, neo: -.05 },
   colere: { rheo: .25, thermo: -.05 }, peur: { rheo: .2, neo: .1 }, surprise: { neo: .3, da: .05 } };
@@ -339,9 +351,9 @@ $('#emo').addEventListener('click', e => {
   emoT.fill(0); emoT[j] = 1; emoFlash = { c: EMO[j][2], t: performance.now() };
   for (const [h, v] of Object.entries(EFFECT[k])) B.H[h] = h === 'da' ? clamp(B.H[h] + v, -1, 1) : clamp(B.H[h] + v);
   regs.AMY = 1; lastUserT = B.ticks; B.st.emo = (B.st.emo || 0) + 1;
-  sys('Tu lui envoies ' + l); cands.push({ src: 6, label: 'ta ' + (l.replace(/^de (la |l’)?/, '')), s: .9 });
+  sys('émotion : ' + k.replace('colere', 'colère')); cands.push({ src: 6, label: 'ta ' + (l.replace(/^de (la |l’)?/, '')), s: .9 });
   episode('toi', '', .3); social();
-  if (asleep && (k === 'colere' || k === 'peur')) wake('Ton émotion l’a réveillée');
+  if (asleep && (k === 'colere' || k === 'peur')) wake('réveil (émotion)');
 });
 const av = $('#av'); let avM = null;
 av.addEventListener('pointermove', e => { const now = performance.now(); if (avM) { const sp = Math.hypot(e.clientX - avM.x, e.clientY - avM.y) / (now - avM.t) * 1000; if (sp < 400) hug(.004); else if (sp > 2500) B.H.rheo = clamp(B.H.rheo + .01); } avM = { x: e.clientX, y: e.clientY, t: now }; });
@@ -733,7 +745,7 @@ function sleep() {
   const keep = B.eps.filter(e => e.tag >= .25); B.st.forgot += B.eps.length - keep.length;
   replayQ = keep.sort((a, b) => b.tag - a.tag); B.eps = [];
   B.dreamShapes = []; dreamDirty = true;
-  sys('Elle s’endort'); if (B.nights === 1) once('nuit', 'Première nuit de sommeil');
+  sys('endormie'); if (B.nights === 1) once('nuit', 'Première nuit de sommeil');
 }
 function sleepTick() {
   if (B.ticks % 6 === 0 && replayQ.length) {   // rejeu : l'hippocampe réenseigne la journée au cortex
@@ -754,7 +766,7 @@ function dreamText() {
   for (let i = 0; i < 40; i++) { const p = lmPredict(); let u = Math.random(), k = 0; while (k < K - 1 && (u -= p[k]) > 0) k++; if (KEYS[k] === '⏎') break; out += KEYS[k]; resStep(k, 'elle'); }
   r = keep; return out.trim();
 }
-function wake(why) { asleep = false; replayQ = []; sys(why || 'Elle se réveille'); }
+function wake(why) { asleep = false; replayQ = []; sys(why || 'réveil'); }
 
 /* ---------- espace de travail global : un seul contenu gagne et se diffuse partout ---------- */
 function gwTick() {
@@ -852,7 +864,7 @@ function drawAv(t) {   // Journey : un cercle de lumière. Couleur, respiration,
 /* ---------- le carnet ---------- */
 const bars = (id, list) => { $(id).innerHTML = list.map(([k, n, d, c]) => `<div class="h"><span>${n}<small>${d}</small></span><div class="track"><span id="b-${k}" style="background:${c}"></span></div><output id="o-${k}"></output></div>`).join(''); };
 bars('#hs', HORM);
-bars('#needs', NEEDS.map(([k, n]) => [k, n, { faim: 'Lui donner à manger', sommeil: 'Elle dort quand c’est trop', compagnie: 'Lui parler, la câliner', reconfort: 'La câliner, rester calme', stimulation: 'Lui montrer du nouveau' }[k], '#ff6a3d']));
+bars('#needs', NEEDS.map(([k, n]) => [k, n, { faim: 'Phagotropine', sommeil: 'Somnogénine', compagnie: '1 − Thermocytine', reconfort: 'Rhéocortine', stimulation: 'Acédine' }[k], '#ff6a3d']));
 const REG = [['V', 'Cortex visuel', 'voit le dessin'], ['TE', 'Cortex temporal', 'relie les mots et les formes'], ['CB', 'Cervelet', 'corrige ses gestes'], ['PF', 'Cortex préfrontal', 'planifie un dessin en plusieurs traits'], ['L', 'Cortex du langage', 'réservoir récurrent, prédit les touches'], ['MI', 'Système miroir', 'touche vue, geste fait'], ['MO', 'Cortex moteur', 'tape, dessine'], ['BG', 'Ganglions de la base', 'choisit quoi faire'], ['HC', 'Hippocampe', 'souvenirs, rejeu nocturne'], ['AMY', 'Amygdale', 'ce qui compte, la surprise'], ['HY', 'Hypothalamus', 'besoins, hormones'], ['GW', 'Espace de travail', 'la prise de conscience']];
 bars('#regs', REG.map(([k, n, d]) => ['r' + k, n, d, '#1fa883']));
 const setBar = (k, v) => { const b = document.getElementById('b-' + k), o = document.getElementById('o-' + k); if (!b) return; b.style.width = clamp(v) * 100 + '%'; o.textContent = Math.round(clamp(v) * 100); };
@@ -863,7 +875,7 @@ function side() {
   HORM.forEach(([k]) => setBar(k, k === 'da' ? clamp(.5 + H.da / 2) : H[k]));
   NEEDS.forEach(([k], j) => setBar(k, n[j]));
   REG.forEach(([k]) => setBar('r' + k, regs[k]));
-  $('#gwNow').textContent = asleep && !gw.label ? 'Sommeil sans rêve' : gw.label || 'Rien n’émerge';
+  $('#gwNow').textContent = asleep && !gw.label ? 'sommeil sans rêve' : gw.label || '∅';
   $('#gwList').innerHTML = stream.slice(0, 14).map(s => `<li><span>${new Date(s.t).toLocaleTimeString('fr-FR', { minute: '2-digit', second: '2-digit' })}</span><span>${s.label.replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';')}</span></li>`).join('');
   const agShow = st.agE, kbSelf = B.wA[1] > 1.4 && B.wA[0] < -.85 ? 3 : 0, inkSelf = B.wA[3] > 1.4 && B.wA[2] < -.85 ? 3 : 0;
   $('#self').innerHTML = [
@@ -884,7 +896,7 @@ function side() {
     ['Corps et intéroception', st.body > 5 ? 'ok' : 'mid', `${st.ign ? pct(st.body / st.ign) : '0 %'} de ses contenus conscients viennent de son corps.`]
   ];
   $('#ind').innerHTML = ind.map(([a, c, d]) => `<li><i class="${c}"></i><span>${a}<small>${d.replace(/[&<>]/g, '')}</small></span></li>`).join('');
-  $('#dream').textContent = B.dream || 'Elle n’a pas encore dormi.';
+  $('#dream').textContent = B.dream || '…';
   if (dreamDirty) { dreamDirty = false; thumbs('#dreamShapes', B.dreamShapes.map(d => [d.o !== undefined ? { o: d.o } : d.p, d.w])); }
   if (assocDirty && B.ticks % 20 < 3) {
     assocDirty = false; const L = [];
@@ -895,15 +907,15 @@ function side() {
       const g = wordForActs(act); if (g && g.s > .1) L.push([p, '≈ ' + g.w, g.s * .9]);
     }
     B.objs.forEach((o, i) => { const wf = wordForO(i); if (wf && wf.s > .15) L.push([{ o: i }, wf.w, wf.s + .01]); });
-    L.sort((a, b) => b[2] - a[2]); thumbs('#assoc', L.slice(0, 12), 'Pas encore d’association. Dessine en écrivant ce que c’est.');
+    L.sort((a, b) => b[2] - a[2]); thumbs('#assoc', L.slice(0, 12), 'aucune');
   }
   const bb = bias(), cb = B.cb;
-  $('#cbHint').textContent = `À la naissance, son geste dessine ${Math.round((1 - bb.s0) * 100)} % trop petit et penche de ${Math.round(Math.abs(bb.r0) * 57.3)}°. Chaque fois qu'elle imite un de tes traits, il compare et corrige.`;
+  $('#cbHint').textContent = `Biais moteur initial : taille −${Math.round((1 - bb.s0) * 100)} %, inclinaison ${Math.round(Math.abs(bb.r0) * 57.3)}°. Corrigé à chaque imitation.`;
   $('#cb').innerHTML = [['Erreur de taille', cb.n ? (cb.eS >= 0 ? '+' : '') + Math.round(cb.eS * 100) + ' %' : '?'], ['Erreur d’inclinaison', cb.n ? Math.round(cb.eR * 57.3) + '°' : '?'], ['Précision du trait', pct(cb.prec)], ['Essais', cb.n]].map(([a, b]) => `<div class="h" style="grid-template-columns:minmax(0,1fr) 4.4em"><span>${a}</span><output style="font-weight:800;color:var(--ink)">${b}</output></div>`).join('');
-  $('#age').textContent = 'Âge : ' + (mins < 60 ? Math.floor(mins) + ' min' : Math.floor(mins / 60) + ' h ' + Math.floor(mins % 60) + ' min') + ' d’éveil';
+  $('#age').textContent = 'éveil ' + (mins < 60 ? Math.floor(mins) + ' min' : Math.floor(mins / 60) + ' h ' + Math.floor(mins % 60) + ' min');
   $('#nights').textContent = B.nights + (B.nights > 1 ? ' nuits' : ' nuit');
   let dn = 0; for (let j = 1; j < 5; j++) if (n[j] > n[dn]) dn = j;
-  $('#mood').textContent = asleep ? 'Elle dort' : typing ? (Math.max(n[0], n[2], n[3]) > .6 ? 'Elle pleure au clavier : ' + NEED_FEEL[NEEDS[dn][0]] : 'Elle tape') : stroke ? 'Elle dessine' : n[dn] > .6 ? 'Elle ressent ' + NEED_FEEL[NEEDS[dn][0]] : act === 'rêvasser' ? 'Elle rêvasse' : 'Elle t’écoute';
+  $('#mood').textContent = asleep ? 'dort' : typing ? (Math.max(n[0], n[2], n[3]) > .6 ? 'tape, détresse : ' + NEEDS[dn][1].toLowerCase() : 'tape') : stroke ? 'dessine' : n[dn] > .6 ? 'besoin : ' + NEEDS[dn][1].toLowerCase() : act === 'rêvasser' ? 'rêvasse' : 'écoute';
 }
 function thumbs(sel, list, empty) {
   const el = $(sel); el.innerHTML = '';
@@ -950,9 +962,9 @@ async function save() {
   saving = false;
 }
 async function initMemory() {
-  const setMem = t => $('#mem').textContent = 'Mémoire : ' + t;
+  const setMem = t => $('#mem').textContent = 'mémoire : ' + t;
   if (window.journeyHost) {   // dans l'appli de bureau : sa mémoire est un fichier sur ton PC
-    try { const j = await window.journeyHost.load(); if (j) { const d = JSON.parse(j); restore(d); sys('Journey se souvient de toi'); if (d.savedAt) fastForward((Date.now() - d.savedAt) / 1000); } canSave = true; setMem('gardée sur ton PC'); }
+    try { const j = await window.journeyHost.load(); if (j) { const d = JSON.parse(j); restore(d); sys('mémoire restaurée'); if (d.savedAt) fastForward((Date.now() - d.savedAt) / 1000); } canSave = true; setMem('gardée sur ton PC'); }
     catch (e) { setMem('illisible, rien ne sera écrasé'); console.warn(e); }
     return;
   }
@@ -962,12 +974,12 @@ async function initMemory() {
     if (!user || !db) throw 0;
     const id = await user.id(); store = db.doc('data/users/' + id + '/journey');
     const snap = await Promise.race([store.get(), new Promise((_, rej) => setTimeout(() => rej('délai'), 10000))]);
-    if (snap.exists) { const d = snap.data(); restore(d); canSave = true; setMem('gardée dans ton compte'); sys('Journey se souvient de toi'); if (d.savedAt) fastForward((Date.now() - d.savedAt) / 1000); }
+    if (snap.exists) { const d = snap.data(); restore(d); canSave = true; setMem('gardée dans ton compte'); sys('mémoire restaurée'); if (d.savedAt) fastForward((Date.now() - d.savedAt) / 1000); }
     else if (!(snap.metadata && snap.metadata.fromCache)) { canSave = true; setMem('gardée dans ton compte'); }
     else setMem('hors ligne, pas de sauvegarde pour l’instant');
   } catch (e) {
     store = null;
-    try { const j = localStorage.getItem('journey-v1'); if (j) { const d = JSON.parse(j); restore(d); sys('Journey se souvient de toi'); if (d.savedAt) fastForward((Date.now() - d.savedAt) / 1000); } canSave = true; setMem('gardée dans ce navigateur'); }
+    try { const j = localStorage.getItem('journey-v1'); if (j) { const d = JSON.parse(j); restore(d); sys('mémoire restaurée'); if (d.savedAt) fastForward((Date.now() - d.savedAt) / 1000); } canSave = true; setMem('gardée dans ce navigateur'); }
     catch { setMem('pas de sauvegarde possible ici'); }
   }
 }
@@ -1002,8 +1014,8 @@ function fastForward(sec) {
     dreamDirty = true;
   }
   const h = Math.floor(sec / 3600), m = Math.round(sec % 3600 / 60), dur = (h ? h + ' h ' : '') + m + ' min';
-  const txt = `Pendant ton absence (${dur}), ` + (slept ? `elle a fait ${slept > 1 ? slept + ' siestes' : 'une sieste'}` : 'elle est restée éveillée') + (hungry ? ', elle a eu faim' : '') + (H.acedine > .4 ? ' et elle s’est ennuyée de toi' : '') + '.';
-  note(txt); sys(txt); if (asleep) sys('Elle dort encore.');
+  const txt = `Absence de ${dur} : ` + [slept ? (slept > 1 ? slept + ' siestes' : '1 sieste') : 'éveillée', hungry ? 'faim' : '', H.acedine > .4 ? 'ennui' : ''].filter(Boolean).join(', ');
+  note(txt); sys(txt.charAt(0).toLowerCase() + txt.slice(1)); if (asleep) sys('dort encore');
 }
 
 /* ---------- copie de sa mémoire, à garder ou à restaurer ---------- */
@@ -1013,12 +1025,12 @@ $('#bExp').onclick = async () => {
   const day = new Date().toISOString().slice(0, 10), name = `journey-memoire-${day}.json`;
   const data = JSON.stringify({ app: 'journey', exported: new Date().toISOString(), mem: serialize() });
   if (dl) {
-    try { await dl.save({ filename: name, data }); memMsg('Mémoire sauvegardée dans tes téléchargements.'); return; }
+    try { await dl.save({ filename: name, data }); memMsg('Exportée.'); return; }
     catch (e) { if (e && e.code === 'declined') { memMsg('Sauvegarde annulée.'); return; } if (e && e.code === 'rate_limited') { memMsg('Une demande est déjà ouverte, réessaie dans un instant.'); return; } }
   }
   try {   // en dehors de Claude (fichier ouvert sur ton PC), un lien de téléchargement classique suffit
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' })); a.download = name; document.body.appendChild(a); a.click(); a.remove();
-    memMsg('Mémoire sauvegardée dans tes téléchargements.');
+    memMsg('Exportée.');
   } catch { try { await navigator.clipboard.writeText(data); memMsg('Le téléchargement est bloqué ici : sa mémoire a été copiée dans ton presse-papiers. Colle-la dans un fichier .json.'); } catch { memMsg('Impossible de sauvegarder depuis cette page.'); } }
 };
 let pending = null;
@@ -1030,7 +1042,7 @@ $('#fImp').onchange = async e => {
     if (!mem || mem.v !== 2 || !mem.Wout) throw 0;
     pending = mem;
     const days = Math.round(mem.awake / 600), when = j.exported ? new Date(j.exported).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : 'date inconnue';
-    $('#dlg2Txt').textContent = `Cette mémoire date du ${when} : ${days} min d’éveil, ${mem.nights} nuit${mem.nights > 1 ? 's' : ''}. La Journey actuelle sera remplacée par celle-ci.`;
+    $('#dlg2Txt').textContent = `Sauvegarde du ${when} · ${days} min d’éveil · ${mem.nights} nuit${mem.nights > 1 ? 's' : ''}. Elle remplace l’instance actuelle.`;
     $('#dlg2').classList.add('on');
   } catch { memMsg('Ce fichier ne contient pas une mémoire de Journey lisible.'); }
 };
@@ -1038,11 +1050,11 @@ $('#d2No').onclick = () => { pending = null; $('#dlg2').classList.remove('on'); 
 $('#d2Yes').onclick = () => {
   $('#dlg2').classList.remove('on'); if (!pending) return;
   strokes.length = 0; stream = []; asleep = false; typing = null; stroke = null; echo = null; evoke = imagine = null; canvasDirty = true;
-  restore(pending); pending = null; save(); memMsg('Mémoire restaurée.'); sys('Journey retrouve ses souvenirs');
+  restore(pending); pending = null; save(); memMsg('Importée.'); sys('mémoire importée');
 };
 
 /* ---------- commandes ---------- */
-$('#bSpeed').onclick = e => { speed = speed === 1 ? 10 : 1; e.target.textContent = 'Temps ×' + speed; };
+$('#bSpeed').onclick = e => { speed = speed === 1 ? 10 : 1; e.target.textContent = '×' + speed; };
 $('#bNew').onclick = () => $('#dlg').classList.add('on');
 $('#dNo').onclick = () => $('#dlg').classList.remove('on');
 $('#dYes').onclick = () => { $('#dlg').classList.remove('on'); born((Math.random() * 2 ** 31) | 0); $('#log').innerHTML = ''; strokes.length = 0; stream = []; userWords = new Set(); asleep = false; typing = null; stroke = null; echo = null; canvasDirty = true; save(); };
