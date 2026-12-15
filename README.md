@@ -47,6 +47,7 @@ Tout est dans `app/index.html`, en JavaScript, sans bibliothèque. Les régions 
 | Cervelet | corrige les biais de ses gestes en comparant le trait fait au trait voulu | |
 | Ganglions de la base | choisissent quoi faire, apprennent de la dopamine | Dopamine |
 | Hippocampe | garde les épisodes marquants, les rejoue la nuit | Mnémotropine, Rhéocortine, Léthase |
+| Zone de jeu (cortex moteur, cervelet, préfrontal) | un petit monde physique avec une balle, un cube, un anneau et un bâton ; elle y dirige un corps qui part de travers à la naissance, que le cervelet corrige, choisit les jouets qu'elle ne comprend pas encore, apprend lesquels roulent et rebondissent, et découvre qu'elle peut les attraper | Acédine (l'ennui retombe quand elle joue), Dopamine (la surprise) |
 | Consolidation (pendant le sommeil) | fusionne les formes et les objets qui se ressemblent (jamais deux que tu as nommés différemment), efface lentement les liens mot-image qui ne servent plus, recycle les places les moins vivantes quand une mémoire est pleine | Amygdale (un lien appris dans l'émotion résiste mieux) |
 | Amygdale | repère ce qui compte, la surprise, le stress | Rhéocortine |
 | Hypothalamus | besoins et hormones | |

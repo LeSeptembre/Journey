@@ -82,6 +82,8 @@ details.pn:not([open])>summary{margin-bottom:0}
 .emo i{width:7px;height:7px;border-radius:50%;background:var(--c)}
 #in{width:100%;font:14px "IBM Plex Sans",sans-serif;padding:9px 11px;border-radius:7px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 #pad{width:100%;aspect-ratio:4/3;border-radius:7px;background:#fbfbf8;touch-action:none;display:block;cursor:crosshair;border:1px solid var(--line)}
+#play{width:100%;aspect-ratio:4/3;border-radius:7px;background:#fbfbf8;touch-action:none;display:block;cursor:grab;border:1px solid var(--line)}#play.hold{cursor:grabbing}#pad[hidden],#play[hidden],#bClear[hidden],#bTidy[hidden]{display:none}
+.seg{display:flex;gap:4px}.hd .seg{margin:0}.seg button{min-height:28px;font-size:12px;display:inline-flex;align-items:center;gap:6px}.seg i{width:6px;height:6px;border-radius:50%;background:var(--her);visibility:hidden}.seg i.on{visibility:visible}
 .legend{display:flex;gap:12px;font:11px var(--mono);color:var(--mute)}.legend i{display:inline-block;width:10px;height:2px;vertical-align:middle;margin-right:5px}
 .kbs{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
 @media(min-width:760px){.kbs{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
@@ -99,8 +101,8 @@ details.pn:not([open])>summary{margin-bottom:0}
 <div class="emo" id="emo" aria-label="Émotions"></div>
 <input id="in" autocomplete="off" placeholder="Message" aria-label="Message">
 </section>
-<section class="pn"><div class="hd"><h2>Dessin</h2><button id="bClear">Effacer</button></div>
-<canvas id="pad"></canvas>
+<section class="pn"><div class="hd"><div class="tabs seg" role="tablist" id="padTabs" aria-label="Dessin ou jeu"><button role="tab" data-v="dessin" aria-selected="true">Dessin<i title="elle dessine"></i></button><button role="tab" data-v="jeu" aria-selected="false">Jeu<i title="elle joue"></i></button></div><button id="bClear">Effacer</button><button id="bTidy" hidden>Ranger</button></div>
+<canvas id="pad"></canvas><canvas id="play" hidden aria-label="Zone de jeu : attrape un jouet pour le déplacer ou le lancer"></canvas>
 <div class="legend" style="margin-top:6px"><span><i style="background:var(--ink)"></i>toi</span><span><i style="background:var(--her)"></i><span class="subjName">Blip</span></span></div>
 </section>
 </div>
@@ -197,7 +199,8 @@ const HORM = [
 const SRC = ['tes mots', 'ses propres mots', 'le dessin', 'son corps', 'un souvenir', 'une intention', 'tes émotions'];
 const EMO = [['joie', 'de la joie', '#f0b429'], ['tendresse', 'de la tendresse', '#ff6fa8'], ['tristesse', 'de la tristesse', '#4f7bd8'], ['colere', 'de la colère', '#e5484d'], ['peur', 'de la peur', '#8e6bd8'], ['surprise', 'de la surprise', '#2bb894']];
 const emoT = new Float32Array(EMO.length);   // l'émotion perçue colore ce qu'elle entend pendant quelques secondes
-const ACTS = ['écouter', 'parler', 'dessiner', 'rêvasser'];
+const ACTS = ['écouter', 'parler', 'dessiner', 'rêvasser', 'jouer'];
+const INNATE_BG = [[.3, .8, 0, 0, 0, 0, .3, 0, .3, 0, 0, 0, 0, 0, 0], [-1, 0, .7, 0, 0, .3, 0, 0, 0, .4, .9, .3, .3, 0, 0], [-.7, 0, 0, .9, .3, 0, 0, 0, 0, 0, 0, 0, 0, .3, 0], [-.2, 0, 0, 0, 0, 0, 0, .8, 0, 0, 0, 0, 0, 0, 0], [-.8, 0, 0, 0, .3, 0, 0, .7, 0, 0, 0, 0, 0, .4, 1]];
 const NS = 24, SH = 144, NW = 200, NF = 15, NO = 24;   // NO : objets faits de plusieurs traits   // cortex temporal : formes (indépendantes de la position) et mots
 const NR = 240, KIN = 24, NIN = 2 * K + SRC.length + NEEDS.length + EMO.length, NP = 24, VIS = 512, SPD = 7 + SRC.length + 1;
 
@@ -211,8 +214,8 @@ function born(seed) {
     MI: new Float32Array(K * K).map(() => Math.random() * .02),   // système miroir : touche vue -> touche faite
     NK: new Float32Array(NEEDS.length * K),            // ce qu'elle a appris à "dire" pour chaque besoin
     P: new Float32Array(NP * VIS).map(() => Math.random() * .05), // cortex visuel : formes apprises
-    // poids innés : [biais, tu tapes, ton message, ton dessin, Néophiline, Thermocytine, Rhéocortine, Acédine, sommeil, imitation en attente, besoin pressant, faim, compagnie, stimulation]
-    bg: [[.3, .8, 0, 0, 0, 0, .3, 0, .3, 0, 0, 0, 0, 0], [-1, 0, .7, 0, 0, .3, 0, 0, 0, .4, .9, .3, .3, 0], [-.7, 0, 0, .9, .3, 0, 0, 0, 0, 0, 0, 0, 0, .3], [-.2, 0, 0, 0, 0, 0, 0, .8, 0, 0, 0, 0, 0, 0]],
+    // poids innés : [biais, tu tapes, ton message, ton dessin, Néophiline, Thermocytine, Rhéocortine, Acédine, sommeil, imitation en attente, besoin pressant, faim, compagnie, stimulation, ton jeu]
+    bg: INNATE_BG.map(w => w.slice()),
     wA: [0, 0, 0, 0], wE: 0, wE2: 0,                             // modèle de soi : qui a causé ce que je perçois
     SP: new Float32Array(SRC.length * SPD),             // modèle de son attention : prédire son prochain contenu conscient
     drawSkill: 0, freq: new Float32Array(K),
@@ -222,6 +225,7 @@ function born(seed) {
     dreamShapes: [],
     objs: [], AO: new Float32Array(NO * NW),            // objets : parties et relations, et les mots qui vont avec un objet entier
     st: { heard: 0, said: 0, hits: 0, lmN: 0, accE: 0, chE: 0, agE: .5, spE: 0, spBase: 0, confC: .5, confW: .5, ign: 0, body: 0, rewards: 0, forgot: 0, imit: 0, mergedS: 0, mergedO: 0, recycled: 0, faded: 0 },
+    pl: newPlay(seed),                                  // zone de jeu : jouets, son corps, ce qu'elle sait d'eux
     eps: [], journal: [], chat: [], dream: ''
   };
   note('Naissance');
@@ -245,7 +249,7 @@ let started = false;
 function resetTransient() {
   act = 'écouter'; actT = 0; actF = null; lastSaid = null; typing = null; stroke = null; echo = null; evoke = null; imagine = null; grp = null;
   recentWords = []; recentShapes = []; cands = []; replayQ = []; prevNeed = null; gwPrevF = null; gw = { src: -1, label: '', s: 0 }; stream = [];
-  lastUserT = userMsgT = userDrewT = lastMotorT = -1e9; userKeysRecent = 0; drawingNow = false; asleep = false; emoT.fill(0);
+  lastUserT = userMsgT = userDrewT = userPlayT = lastMotorT = -1e9; pplan = null; uHeld = null; toySeenT = []; userKeysRecent = 0; drawingNow = false; asleep = false; emoT.fill(0);
   for (const k in regs) regs[k] = 0;
 }
 const note = txt => { B.journal.unshift({ t: Date.now(), txt }); if (B.journal.length > 40) B.journal.pop(); drawJournal(); };
@@ -254,6 +258,7 @@ const once = (key, txt) => { if (!B.journal.some(j => j.k === key)) { B.journal.
 /* ---------- état du moment (pas sauvegardé) ---------- */
 let speed = 1, asleep = false, act = 'écouter', actT = 0, actF = null, lastSaid = null;
 let typing = null, stroke = null, echo = null, gw = { src: -1, label: '', s: 0 }, gwPrevF = null, stream = [];
+let userPlayT = -1e9, pplan = null, uHeld = null, toySeenT = [], lastTickWall = 0;
 let lastUserT = -1e9, userKeysRecent = 0, userDrewT = -1e9, userMsgT = -1e9, lastMotorKey = -1, lastMotorT = -1e9, drawingNow = false;
 let surpE = 4, visNov = 0, regs = { V: 0, TE: 0, L: 0, MI: 0, MO: 0, CB: 0, PF: 0, BG: 0, HC: 0, AMY: 0, HY: 0, GW: 0 }, cands = [], replayQ = [], userWords = new Set();
 let grp = null, dreamDirty = true, recentWords = [], recentShapes = [], evoke = null, imagine = null, assocDirty = true;
@@ -478,15 +483,15 @@ function normEx(pts) {   // un exemple mémorisé : la forme centrée, à taille
 function seeShape(pts, who) {   // renvoie la catégorie gagnante et l'activation de toutes : les représentations se chevauchent
   const f = feat(pts), act = new Float32Array(NS); let best = -1, bs = 0;
   for (let p = 0; p < NS; p++) { if (!B.useS[p]) continue; act[p] = simF(f, p * NF); if (act[p] > bs) { bs = act[p]; best = p; } }
-  if (bs < .6 && who === 'toi') {   // vraiment nouveau, et venu de toi : une catégorie neuve plutôt que d'en déformer une ancienne (ses propres gribouillis n'en créent pas)
+  if (bs < .6 && who !== 'elle') {   // vraiment nouveau, et venu de toi : une catégorie neuve plutôt que d'en déformer une ancienne (ses propres gribouillis n'en créent pas)
     let free = -1; for (let p = 0; p < NS; p++) if (!B.useS[p]) { free = p; break; }
     if (free < 0) { free = victimShape(); if (free >= 0) { B.A.fill(0, free * NW, free * NW + NW); B.st.recycled++; } }   // pleine : la catégorie la moins vivante laisse sa place
     if (free >= 0) { B.seenS[free] = B.ticks; B.PF.set(f, free * NF); B.EX[free] = normEx(pts); B.useS[free] = 1; act[free] = 1; assocDirty = true; regs.V = 1; cands.push({ src: 2, label: 'une forme jamais vue', s: .7 }); return { p: free, act, novel: true }; }
   }
   if (best < 0) return { p: -1, act };
-  const lr = (who === 'toi' ? .2 : .08) * (.3 + B.H.mnemo);
+  const lr = (who !== 'elle' ? .2 : .08) * (.3 + B.H.mnemo);
   for (let p = 0; p < NS; p++) { if (!act[p]) continue; const k = lr * (p === best ? 1 : .3 * act[p] * act[p]), o = p * NF; for (let i = 0; i < NF; i++) B.PF[o + i] += k * (f[i] - B.PF[o + i]); }
-  if (who === 'toi' && bs > .8) B.EX[best] = normEx(pts);
+  if (who !== 'elle' && bs > .8) B.EX[best] = normEx(pts);
   B.useS[best]++; B.seenS[best] = B.ticks; regs.V = Math.max(regs.V, .7); assocDirty = true;
   return { p: best, act };
 }
@@ -595,14 +600,14 @@ function seeObject(parts, who) {
   const act = new Float32Array(NO); let best = -1, bs = 0;
   B.objs.forEach((o, i) => { act[i] = objSim(parts, o.parts); if (act[i] > bs) { bs = act[i]; best = i; } });
   regs.V = 1; regs.PF = Math.max(regs.PF, .5); assocDirty = true;
-  if (bs < .55 && who === 'toi') {
+  if (bs < .55 && who !== 'elle') {
     let i = -1;
     if (B.objs.length < NO) { B.objs.push({ parts, use: 1 }); i = B.objs.length - 1; }
     else { i = victimObj(); if (i >= 0) { B.objs[i] = { parts, use: 1 }; B.AO.fill(0, i * NW, i * NW + NW); B.st.recycled++; } }
     if (i >= 0) { B.seenO[i] = B.ticks; act.fill(0); act[i] = 1; return { o: i, act, novel: true }; }
   }
   if (best < 0) return { o: -1, act };
-  if (who === 'toi' && bs > .7) B.objs[best].parts = parts;   // l'exemple le plus récent devient son modèle
+  if (who !== 'elle' && bs > .7) B.objs[best].parts = parts;   // l'exemple le plus récent devient son modèle
   B.objs[best].use++; B.seenO[best] = B.ticks;
   return { o: best, act };
 }
@@ -707,18 +712,20 @@ function episode(who, txt, base) {
 function feats() {
   const n = needs(), H = B.H, t = B.ticks;
   const ev = evoke && t - evoke.t < 120, im = imagine && t - imagine.t < 120;
-  return [1, clamp(userKeysRecent / 10), clamp(1 - (t - userMsgT) / 100), Math.max(clamp(1 - (t - userDrewT) / 100), im ? .9 : 0), H.neo, H.thermo, H.rheo, H.acedine, n[1], echo || ev ? 1 : 0, Math.max(n[0], n[2], n[3]), H.phago, n[2], n[4]];
+  return [1, clamp(userKeysRecent / 10), clamp(1 - (t - userMsgT) / 100), Math.max(clamp(1 - (t - userDrewT) / 100), im ? .9 : 0), H.neo, H.thermo, H.rheo, H.acedine, n[1], echo || ev ? 1 : 0, Math.max(n[0], n[2], n[3]), H.phago, n[2], n[4], Math.max(clamp(1 - (t - userPlayT) / 100), im && toyFor(imagine) >= 0 ? .9 : 0)];
 }
 function choose() {
   const f = feats(), q = B.bg.map(w => w.reduce((s, x, i) => s + x * f[i], 0)), T = .25;
   if (lastSaid && lastSaid.act === 'parler' && B.ticks - lastSaid.t < 200 && !echo && f[10] < .6) q[1] -= 2;   // elle vient de parler : un temps de repos, sauf besoin pressant
   const ex = q.map(v => Math.exp(v / T)), z = ex.reduce((a, b) => a + b, 0); let u = Math.random() * z, a = 0;
-  while (a < 3 && (u -= ex[a]) > 0) a++;
-  if (ACTS[a] !== act) cands.push({ src: 5, label: ['l’envie d’écouter', 'l’envie de parler', 'l’envie de dessiner', 'l’envie de rêvasser'][a], s: .4 });
+  while (a < ACTS.length - 1 && (u -= ex[a]) > 0) a++;
+  if (ACTS[a] !== act) cands.push({ src: 5, label: ['l’envie d’écouter', 'l’envie de parler', 'l’envie de dessiner', 'l’envie de rêvasser', 'l’envie de jouer'][a], s: .4 });
+  if (act === 'jouer' && ACTS[a] !== 'jouer') stopPlay();
   act = ACTS[a]; actF = f; actT = B.ticks; regs.BG = 1;
   if (act === 'parler') startTyping();
   if (act === 'dessiner') startStroke();
   if (act === 'rêvasser') recall();
+  if (act === 'jouer') startPlay();
 }
 function reward(rw, a, f) {   // erreur de prédiction de la récompense : renforce ou affaiblit le choix
   if (!f) return; const ai = ACTS.indexOf(a), w = B.bg[ai];
@@ -861,7 +868,7 @@ function recall() {
 
 /* ---------- sommeil : rejeu, consolidation, oubli, rêve ---------- */
 function sleep() {
-  asleep = true; B.nights++; if (typing) finishTyping(); stroke = null;
+  asleep = true; B.nights++; if (typing) finishTyping(); stroke = null; stopPlay();
   const keep = B.eps.filter(e => e.tag >= .25); B.st.forgot += B.eps.length - keep.length;
   replayQ = keep.sort((a, b) => b.tag - a.tag); B.eps = [];
   B.dreamShapes = []; dreamDirty = true;
@@ -922,7 +929,7 @@ function body(dt) {
   H.thermo = clamp(H.thermo - H.thermo * dt / 120);
   const stress = (userKeysRecent > 8 ? .25 : 0) + (H.phago > .85 ? .05 : 0) + (since > 300 ? .01 : 0);
   H.rheo = clamp(H.rheo + stress * dt - H.rheo * dt / 15 - H.thermo * .015 * dt);
-  H.acedine += (clamp(since / 120) * (1 - H.neo) * (asleep ? 0 : 1) - H.acedine) * dt / 20;
+  H.acedine += ((act === 'jouer' && !asleep ? .12 : clamp(since / 120) * (1 - H.neo) * (asleep ? 0 : 1)) - H.acedine) * dt / 20;
   H.neo += (clamp(surpE / 5 + visNov * .5 + (since < 3 ? .2 : 0)) - H.neo) * dt / 3;
   regs.AMY = Math.max(regs.AMY * .9, H.rheo);
   H.mnemo += (clamp(Math.max(regs.AMY, H.rheo * .6, H.da, since < 2 ? .4 : 0)) - H.mnemo) * dt / 1.5;
@@ -936,6 +943,275 @@ function body(dt) {
   regs.HY = Math.max(regs.HY * .95, Math.max(...n1) * .8);
 }
 
+/* ---------- zone de jeu : un petit monde physique, des jouets, un corps qu'elle apprend à diriger ---------- */
+const WW = 4, WH = 3, GRAV = 9, PSUB = 6, BODY_R = .17, BODY_M = 3;
+const TOYS = [
+  { k: 'balle', nom: 'la balle', sh: 'c', r: .22, m: 1, e: .78, mu: .25, c: '#d9774a' },
+  { k: 'cube', nom: 'le cube', sh: 'b', w: .46, h: .46, m: 1.6, e: .08, mu: 12, c: '#4f7bd8' },
+  { k: 'anneau', nom: 'l’anneau', sh: 'c', r: .27, m: .6, e: .4, mu: 1.5, c: '#3f9e7a', ring: true },
+  { k: 'baton', nom: 'le bâton', sh: 'b', w: .95, h: .14, m: .8, e: .15, mu: 4, c: '#c9a43b' },
+];
+function newPlay(seed) {
+  const g = mulberry((seed ^ 0x5bd1e995) >>> 0);
+  return {
+    toys: TOYS.map((T, i) => ({ x: .75 + i * .85, y: WH - (T.sh === 'c' ? T.r : T.h / 2), vx: 0, vy: 0, ang: 0 })),
+    bod: { x: .35, y: WH - .7, vx: 0, vy: 0 }, hold: -1, hox: 0, hoy: 0,
+    th0: (g() < .5 ? -1 : 1) * (.35 + g() * .3), g0: .45 + g() * .25,   // son corps à la naissance : il part de travers et trop lentement
+    cr: 0, cg: 1, prec: 0, eA: 0, eG: 0, n: 0,                          // cervelet : correction apprise de la direction et de la vitesse
+    grip: .05,                                                          // serrer au contact : presque jamais au début
+    know: TOYS.map(() => ({ mob: .4, bou: .25, pe: .5, n: 0, touch: 0 })), cat: [], lastUserToy: -1,
+    st: { touch: 0, grips: 0, drops: 0, bouts: 0 }
+  };
+}
+const rotV = (v, a) => [v[0] * Math.cos(a) - v[1] * Math.sin(a), v[0] * Math.sin(a) + v[1] * Math.cos(a)];
+const wrapA = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+const gn = () => Math.sqrt(-2 * Math.log(Math.random() || 1e-9)) * Math.cos(6.283 * Math.random());
+const BODY_G = { sh: 'c', r: BODY_R, m: BODY_M, e: .2 }, geomOf = i => i < 0 ? BODY_G : TOYS[i];
+let touchNow = [], impacts = [];
+function contact(a, ga, b, gb, ia, ib) {   // a, b : corps ; renvoie la profondeur et corrige positions et vitesses
+  let nx, ny, pen;
+  if (ga.sh === 'c' && gb.sh === 'c') { const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1e-6; pen = ga.r + gb.r - d; nx = dx / d; ny = dy / d; }
+  else if (ga.sh === 'b' && gb.sh === 'b') { const dx = b.x - a.x, dy = b.y - a.y, ox = (ga.w + gb.w) / 2 - Math.abs(dx), oy = (ga.h + gb.h) / 2 - Math.abs(dy); if (ox <= 0 || oy <= 0) return 0; if (ox < oy) { pen = ox; nx = Math.sign(dx) || 1; ny = 0; } else { pen = oy; nx = 0; ny = Math.sign(dy) || 1; } }
+  else {   // cercle contre boîte, normale toujours de a vers b
+    const flip = ga.sh === 'b', C = flip ? b : a, gc = flip ? gb : ga, X = flip ? a : b, gx = flip ? ga : gb;
+    const qx = clamp(C.x, X.x - gx.w / 2, X.x + gx.w / 2), qy = clamp(C.y, X.y - gx.h / 2, X.y + gx.h / 2);
+    let dx = qx - C.x, dy = qy - C.y, d = Math.hypot(dx, dy);
+    if (d < 1e-6) { const ox = gx.w / 2 - Math.abs(C.x - X.x), oy = gx.h / 2 - Math.abs(C.y - X.y); if (ox < oy) { dx = Math.sign(X.x - C.x) || 1; dy = 0; pen = gc.r + ox; } else { dx = 0; dy = Math.sign(X.y - C.y) || 1; pen = gc.r + oy; } d = 1; }
+    else pen = gc.r - d;
+    nx = dx / d; ny = dy / d; if (flip) { nx = -nx; ny = -ny; }
+  }
+  if (pen <= 0) return 0;
+  if (ny > .7) a.gr = true; else if (ny < -.7) b.gr = true;   // posé sur un autre : le frottement s'applique aussi
+  else if (ga !== BODY_G) { a.hit = b.hit = B.ticks; }   // choc de côté entre deux jouets
+  const ima = ia ? 0 : 1 / ga.m, imb = ib ? 0 : 1 / gb.m, im = ima + imb; if (!im) return pen;
+  const c = pen / im * .8; a.x -= nx * c * ima; a.y -= ny * c * ima; b.x += nx * c * imb; b.y += ny * c * imb;
+  const vr = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+  if (vr < 0) {
+    const j = -(1 + (ga.e + gb.e) / 2) * vr / im; a.vx -= j * nx * ima; a.vy -= j * ny * ima; b.vx += j * nx * imb; b.vy += j * ny * imb;
+    const tx = -ny, ty = nx, vt = (b.vx - a.vx) * tx + (b.vy - a.vy) * ty, jt = clamp(-vt / im, -.4 * j, .4 * j);
+    a.vx -= jt * tx * ima; a.vy -= jt * ty * ima; b.vx += jt * tx * imb; b.vy += jt * ty * imb;
+  }
+  return pen;
+}
+function walls(o, g, i) {
+  const ex = g.sh === 'c' ? g.r : g.w / 2, ey = g.sh === 'c' ? g.r : g.h / 2;
+  if (o.x < ex) { o.x = ex; if (o.vx < 0) { o.vx = -o.vx * g.e; o.hit = B.ticks; } }
+  if (o.x > WW - ex) { o.x = WW - ex; if (o.vx > 0) { o.vx = -o.vx * g.e; o.hit = B.ticks; } }
+  if (o.y < ey) { o.y = ey; if (o.vy < 0) o.vy = -o.vy * g.e; }
+  if (o.y > WH - ey) {
+    o.y = WH - ey; o.gr = true;
+    if (o.vy > 0) { const vin = o.vy; o.vy = -vin * g.e * (.9 + Math.random() * .2); if (vin < .5) o.vy = 0; else if (i >= 0) impacts.push({ i, vin, vout: -o.vy }); }
+  }
+}
+function physStep(dt) {
+  const P = B.pl, T = P.toys, bd = P.bod, kin = i => (uHeld && uHeld.i === i) || P.hold === i;
+  for (const o of T) o.gr = false;
+  const kk = Math.min(1, (P.kb || 8) * dt); bd.vx += (P.cmd[0] - bd.vx) * kk; bd.vy += (P.cmd[1] - bd.vy) * kk;
+  bd.x += bd.vx * dt; bd.y += bd.vy * dt;
+  T.forEach((o, i) => {
+    if (uHeld && uHeld.i === i) return;
+    if (P.hold === i) { o.x = bd.x + P.hox; o.y = bd.y + P.hoy; o.vx = bd.vx; o.vy = bd.vy; return; }
+    o.vy += GRAV * dt; o.x += o.vx * dt; o.y += o.vy * dt;
+  });
+  for (let it = 0; it < 3; it++) {
+    for (let i = 0; i < T.length; i++) for (let j = i + 1; j < T.length; j++) contact(T[i], TOYS[i], T[j], TOYS[j], kin(i), kin(j));
+    for (let i = 0; i < T.length; i++) { if (P.hold === i) continue; if (contact(bd, geomOf(-1), T[i], TOYS[i], false, kin(i)) > 0) touchNow[i] = true; }
+    walls(bd, geomOf(-1), -1); T.forEach((o, i) => { if (!kin(i)) walls(o, TOYS[i], i); });
+  }
+  T.forEach((o, i) => {
+    if (kin(i)) return;
+    if (o.gr) { o.vx *= Math.exp(-TOYS[i].mu * dt); if (Math.abs(o.vx) < .02) o.vx = 0; }
+    if (TOYS[i].sh === 'c' && o.gr) o.ang += o.vx / TOYS[i].r * dt;
+  });
+}
+function control() {   // cortex moteur et cervelet : la direction voulue, corrigée, puis déformée par son corps
+  const P = B.pl, bd = P.bod;
+  let vd = [0, 0], mine = false;
+  if (!asleep && act === 'jouer' && pplan && pplan.goal) {
+    const dx = pplan.goal[0] - bd.x, dy = pplan.goal[1] - bd.y, d = Math.hypot(dx, dy), sp = Math.min(pplan.spd || 2.2, d * 3);
+    if (d > .01) vd = [dx / d * sp, dy / d * sp]; mine = true;
+  }
+  if (!mine) { P.cmd = asleep || act !== 'jouer' ? [(.35 - bd.x) * .4, (WH - .7 - bd.y) * .4] : [0, 0]; P.vd = null; P.kb = asleep || act !== 'jouer' ? 4 : 30; return; }   // au repos, il flotte vers son coin ; en jouant, elle s'arrête net pour regarder
+  P.kb = 8;
+  const c = rotV(vd, P.cr), u = rotV([c[0] * P.cg, c[1] * P.cg], P.th0), sp = Math.hypot(...vd), nz = (1 - P.prec) * .35 * sp;
+  P.cmd = [u[0] * P.g0 + gn() * nz, u[1] * P.g0 + gn() * nz]; P.vd = vd;
+  regs.MO = Math.max(regs.MO, .5);
+}
+function learnBody(x0, y0) {   // le cervelet compare le mouvement voulu et le mouvement obtenu
+  const P = B.pl, bd = P.bod, vd = P.vd; if (!vd || touchNow.some(Boolean)) return;
+  const sd = Math.hypot(...vd), ax = (bd.x - x0) / .1, ay = (bd.y - y0) / .1, sa = Math.hypot(ax, ay);
+  if (sd < .6 || sa < .15) return;
+  const eA = wrapA(Math.atan2(ay, ax) - Math.atan2(vd[1], vd[0])), eG = sa / sd - 1;
+  P.cr = wrapA(P.cr - .02 * eA); P.cg = clamp(P.cg * (1 - .02 * eG), .4, 3);
+  P.eA = P.eA * .97 + .03 * Math.abs(eA); P.eG = P.eG * .97 + .03 * eG; P.prec = Math.min(.85, P.prec + .0006); P.n++;
+  regs.CB = Math.max(regs.CB, clamp(Math.abs(eA) * 2));
+  if (P.n > 300 && P.eA < .14) once('corps', 'Dirige son corps sans se tromper de direction');
+}
+function playTick() {
+  const P = B.pl, bd = P.bod; if (!P.cmd) P.cmd = [0, 0];
+  for (const o of P.toys) { o.px = o.x; o.py = o.y; } bd.px = bd.x; bd.py = bd.y;
+  control(); touchNow = []; impacts = [];
+  const dt = .1 / PSUB; for (let k = 0; k < PSUB; k++) physStep(dt);
+  learnBody(bd.px, bd.py);
+  for (const ev of impacts) if (!asleep) learnToy(ev.i, 'rebond', ev.vout / ev.vin);
+  if (pplan && pplan.watch !== undefined) {   // après le coup : garde-t-il son élan ?
+    const o = P.toys[pplan.i], v = Math.abs(o.vx), pl = pplan; pl.dist = Math.max(pl.dist || 0, Math.abs(o.x - pl.x0));
+    if (v > (pl.vmax || 0)) pl.vmax = v;
+    if (pl.vmax > .3 && pl.t5 === undefined) pl.t5 = B.ticks + 6;
+    if (pl.t5 === B.ticks && !((o.hit ?? -1e9) > pl.t5 - 6)) pl.vlater = v;   // s'il a heurté quelque chose, ça ne dit rien de lui
+  }
+}
+function learnToy(i, kind, obs) {   // ce qu'elle attend d'un jouet, et la surprise quand il fait autre chose
+  const k = B.pl.know[i], key = kind === 'rebond' ? 'bou' : 'mob', err = obs - k[key];
+  k[key] += .25 * err; k.pe = k.pe * .8 + .2 * Math.min(1, Math.abs(err)); k.n++;
+  const a = Math.min(1, Math.abs(err) / .5); if (a < .25) return;
+  const T = TOYS[i];
+  cands.push({ src: 2, label: kind === 'rebond' ? `${T.nom} rebondit ${err > 0 ? 'plus' : 'moins'} que prévu` : `${T.nom} ${err > 0 ? 'roule plus' : 's’arrête plus vite'} que prévu`, s: .4 + .5 * a });
+  visNov = Math.max(visNov, a); B.H.da = clamp(B.H.da + .4 * a, -1, 1); regs.V = 1;
+  if (pplan && pplan.i === i) pplan.rw += .5 * a;
+  if (a > .5) { episode('jeu', '', .1 + .2 * a); B.eps[B.eps.length - 1].toy = T.nom; once('surp' + i, `A été surprise par ${T.nom}`); }
+}
+function toyStrokes(i) {   // ce que son cortex visuel voit d'un jouet : son contour, en coordonnées du cadre
+  const T = TOYS[i], o = B.pl.toys[i], P = (x, y) => [x / WW, y / WH];
+  const circ = rr => Array.from({ length: 33 }, (_, j) => { const a = j / 32 * 6.283; return P(o.x + Math.cos(a) * rr, o.y + Math.sin(a) * rr); });
+  if (T.sh === 'c') return T.ring ? [circ(T.r), circ(T.r * .5)] : [circ(T.r)];
+  const c = [[o.x - T.w / 2, o.y - T.h / 2], [o.x + T.w / 2, o.y - T.h / 2], [o.x + T.w / 2, o.y + T.h / 2], [o.x - T.w / 2, o.y + T.h / 2], [o.x - T.w / 2, o.y - T.h / 2]], pts = [];
+  for (let e = 0; e < 4; e++) for (let j = 0; j < 8; j++) pts.push(P(c[e][0] + (c[e + 1][0] - c[e][0]) * j / 8, c[e][1] + (c[e + 1][1] - c[e][1]) * j / 8));
+  pts.push(P(...c[4])); return [pts];
+}
+function perceiveToy(i) {
+  if (B.ticks - (toySeenT[i] ?? -1e9) < 30) return; toySeenT[i] = B.ticks;
+  const P = B.pl, list = toyStrokes(i).map(pts => ({ pts, ...seeShape(pts, 'monde') }));
+  let actv, kind, wf;
+  if (list.length === 1) { actv = list[0].act; kind = 'shape'; wf = wordForActs(actv); P.cat[i] = { p: list[0].p }; }
+  else { const res = seeObject(describe(list), 'monde'); actv = res.act; kind = 'obj'; wf = wordForObj(actv); P.cat[i] = { o: res.o }; }
+  for (const w of recentWords) if (B.ticks - w.t < 80) (kind === 'obj' ? assocO : assoc)(actv, w.i);
+  recentShapes = recentShapes.filter(x => B.ticks - x.t < 80); recentShapes.push({ kind, act: actv, t: B.ticks });
+  if (wf && wf.s > .1) { evoke = { w: wf.w, t: B.ticks, s: wf.s, ...(kind === 'obj' ? { o: P.cat[i].o } : { p: P.cat[i].p }) }; cands.push({ src: 2, label: `${TOYS[i].nom} lui évoque « ${wf.w} »`, s: .5 + wf.s }); regs.TE = 1; }
+  regs.V = Math.max(regs.V, .7);
+}
+function toyFor(im) {   // un mot évoque une forme ou un objet : est-ce un des jouets ?
+  if (!im || !B.pl.cat) return -1;
+  return B.pl.cat.findIndex(c => c && (im.kind === 'obj' ? c.o === im.o : c.p === im.p));
+}
+function startPlay() {   // préfrontal : choisir un jouet, plutôt celui qu'elle ne comprend pas encore
+  const P = B.pl, t = B.ticks, im = imagine && t - imagine.t < 150 ? toyFor(imagine) : -1;
+  const sc = P.know.map((k, i) => k.pe * 1.5 + .5 / (1 + k.touch * .15) + (i === im ? 2.5 : 0) + (i === P.lastUserToy && t - userPlayT < 300 ? 1 : 0));
+  const ex = sc.map(v => Math.exp(v / .35)), z = ex.reduce((a, b) => a + b, 0); let u = Math.random() * z, i = 0; while (i < ex.length - 1 && (u -= ex[i]) > 0) i++;
+  pplan = { i, ph: 'approche', dir: Math.random() < .5 ? -1 : 1, t: t, rw: 0, touched: false };
+  cands.push({ src: 5, label: i === im ? `« ${imagine.w} » : elle va vers ${TOYS[i].nom}` : `l’envie de jouer avec ${TOYS[i].nom}`, s: i === im ? .8 : .45 }); regs.PF = .6;
+  if (i === im) once('cherche', `Est allée vers ${TOYS[i].nom} quand tu as dit « ${imagine.w} »`);
+}
+function stopPlay() { if (B.pl.hold >= 0) { B.pl.hold = -1; } pplan = null; }
+function planTick() {
+  if (!pplan) return;
+  const P = B.pl, pl = pplan, o = P.toys[pl.i], T = TOYS[pl.i], bd = P.bod, ext = T.sh === 'c' ? T.r : T.w / 2, eyv = T.sh === 'c' ? T.r : T.h / 2, dur = B.ticks - pl.t;
+  const gy = y => Math.min(y, WH - BODY_R - .01);
+  if (pl.ph === 'approche' || pl.ph === 'descendre') {   // passer par-dessus les autres jouets, puis se poser à côté de celui-là
+    if (o.x - ext < .6) pl.dir = 1; else if (o.x + ext > WW - .6) pl.dir = -1;   // un jouet contre un mur se pousse vers le milieu
+    const behind = pl.dir > 0 ? o.x - ext : WW - o.x - ext, roomy = behind > 2 * BODY_R + .1;   // pas la place derrière : elle le frappe par le haut, de biais
+    const gx = roomy ? clamp(o.x - pl.dir * (ext + BODY_R + .25), BODY_R, WW - BODY_R) : o.x - pl.dir * ext * .5, top = Math.min(1.9, o.y - .9);
+    const gyy = roomy ? gy(o.y) : o.y - eyv - BODY_R - .2; pl.roomy = roomy;
+    if (pl.ph === 'approche') { pl.goal = [gx, top]; if (Math.abs(bd.x - gx) < .15) { pl.ph = 'descendre'; } }
+    else { pl.goal = [gx, gyy]; if (Math.hypot(bd.x - gx, bd.y - gyy) < .2) { pl.ph = 'frapper'; pl.t = B.ticks; } }
+    pl.spd = 2.2;
+    if (dur > 110) return endPlay();
+  } else if (pl.ph === 'frapper') {   // aller vers lui
+    pl.goal = pl.roomy ? [o.x + pl.dir * 1.2, gy(o.y)] : [o.x + pl.dir * .25, o.y + eyv]; pl.spd = 2.6;
+    if (touchNow[pl.i]) onToyContact(); else if (dur > 25) return endPlay();
+  } else if (pl.ph === 'pousser') {
+    pl.goal = null; pl.ph = 'regarder'; pl.t = B.ticks;   // un coup, puis elle s'arrête pour voir
+  } else if (pl.ph === 'porter') {   // le soulever et l'emmener
+    pl.goal = [pl.gx, .9]; pl.spd = 1.8;
+    if (dur > 30 || Math.hypot(bd.x - pl.gx, bd.y - .9) < .12) { P.hold = -1; P.st.drops++; pl.ph = 'regarder'; pl.t = B.ticks; pl.dropped = true; once('lache', 'A lâché un jouet et l’a regardé tomber'); cands.push({ src: 3, label: `elle lâche ${T.nom}`, s: .5 }); }
+  } else if (pl.ph === 'regarder') {   // regarder ce que ça fait
+    pl.goal = null;
+    if (dur > 22) {
+      if (pl.watch !== undefined && pl.vlater !== undefined) learnToy(pl.i, 'pousse', clamp(pl.vlater / pl.vmax));
+      if (pl.watch !== undefined && (pl.dist || 0) > .3) once('pousse' + pl.i, `A fait bouger ${T.nom} pour la première fois`);
+      if (pl.dropped) { P.grip = Math.min(.45, P.grip + .06 * (1 - P.grip)); pl.rw += .3; }
+      return endPlay();
+    }
+  }
+}
+function onToyContact() {
+  const P = B.pl, pl = pplan, o = P.toys[pl.i], bd = P.bod, T = TOYS[pl.i];
+  if (pl.ph !== 'frapper') return; pl.touched = true; P.know[pl.i].touch++; P.st.touch++; perceiveToy(pl.i);
+  cands.push({ src: 3, label: `son corps touche ${T.nom}`, s: .45 }); pl.rw += .15; pl.t = B.ticks;
+  if (Math.random() < P.grip && T.m < 2) {   // serrer : au début presque jamais, puis de plus en plus si ça donne quelque chose
+    P.hold = pl.i; P.hox = o.x - bd.x; P.hoy = o.y - bd.y; P.st.grips++; pl.ph = 'porter'; pl.gx = clamp(o.x + (Math.random() - .5) * 1.6, .4, WW - .4);
+    once('grip', `A attrapé ${T.nom} pour la première fois`); cands.push({ src: 3, label: `elle attrape ${T.nom}`, s: .6 }); pl.rw += .2;
+  } else { pl.ph = 'pousser'; pl.s = Math.hypot(bd.vx, bd.vy); pl.x0 = o.x; pl.dist = 0; pl.watch = true; }
+}
+function endPlay() {
+  const pl = pplan; pplan = null; B.pl.hold = -1; if (!pl) return;
+  B.pl.st.bouts++;
+  reward(clamp(pl.rw - (pl.touched ? 0 : .1), -.2, 1), 'jouer', actF);
+  lastSaid = { t: B.ticks, act: 'jouer', f: actF, keys: [], need: needs() };
+}
+/* toi dans la zone de jeu : attraper, déplacer, lancer */
+const play = $('#play'), plx = play.getContext('2d');
+const worldOf = e => { const b = play.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * WW, (e.clientY - b.top) / b.height * WH]; };
+function toyAt(x, y) {
+  const T = B.pl.toys;
+  for (let i = T.length - 1; i >= 0; i--) { const g = TOYS[i], o = T[i]; if (g.sh === 'c' ? Math.hypot(x - o.x, y - o.y) < g.r + .06 : Math.abs(x - o.x) < g.w / 2 + .06 && Math.abs(y - o.y) < g.h / 2 + .06) return i; }
+  return -1;
+}
+play.addEventListener('pointerdown', e => {
+  const [x, y] = worldOf(e), i = toyAt(x, y); if (i < 0) return;
+  try { play.setPointerCapture(e.pointerId); } catch {}
+  const P = B.pl, o = P.toys[i];
+  if (P.hold === i) { P.hold = -1; if (pplan) pplan.ph = 'regarder'; cands.push({ src: 2, label: `tu lui prends ${TOYS[i].nom}`, s: .7 }); B.H.rheo = clamp(B.H.rheo + .05); }
+  uHeld = { i, ox: o.x - x, oy: o.y - y, hist: [[o.x, o.y, performance.now()]], y0: o.y };
+  userPlayT = lastUserT = B.ticks; P.lastUserToy = i; B.H.thermo = clamp(B.H.thermo + .03); visNov = Math.max(visNov, .4);
+  cands.push({ src: 2, label: `tu prends ${TOYS[i].nom}`, s: .7 }); perceiveToy(i); social();
+  episode('jeu', '', .15); B.eps[B.eps.length - 1].toy = TOYS[i].nom;
+  play.classList.add('hold');
+});
+play.addEventListener('pointermove', e => {
+  if (!uHeld) return;
+  const [x, y] = worldOf(e), o = B.pl.toys[uHeld.i], g = TOYS[uHeld.i], ex = g.sh === 'c' ? g.r : g.w / 2, ey = g.sh === 'c' ? g.r : g.h / 2;
+  o.x = o.px = clamp(x + uHeld.ox, ex, WW - ex); o.y = o.py = clamp(y + uHeld.oy, ey, WH - ey);
+  const now = performance.now(); uHeld.hist.push([o.x, o.y, now]); while (uHeld.hist.length > 2 && now - uHeld.hist[0][2] > 90) uHeld.hist.shift();
+  userPlayT = lastUserT = B.ticks;
+});
+function releaseToy() {
+  if (!uHeld) return;
+  const h = uHeld.hist, o = B.pl.toys[uHeld.i], a = h[0], b = h[h.length - 1], dt = Math.max(16, b[2] - a[2]) / 1000;
+  o.vx = clamp((b[0] - a[0]) / dt, -12, 12); o.vy = clamp((b[1] - a[1]) / dt, -12, 12);
+  if (uHeld.y0 - o.y > .6 && !asleep) B.pl.grip = Math.min(.45, B.pl.grip + .02 * (1 - B.pl.grip));   // elle t'a vu soulever un jouet : l'idée de serrer progresse un peu (système miroir)
+  uHeld = null; play.classList.remove('hold');
+}
+play.addEventListener('pointerup', releaseToy); play.addEventListener('pointercancel', releaseToy);
+function drawPlay() {
+  if (play.hidden || !B.pl) return;
+  const w = play.clientWidth, h = play.clientHeight, d = devicePixelRatio || 1; if (!w) return;
+  if (play.width !== Math.round(w * d)) { play.width = Math.round(w * d); play.height = Math.round(h * d); }
+  const s = w / WW, P = B.pl, al = clamp((performance.now() - lastTickWall) / 100);
+  const pos = (o, i) => (uHeld && uHeld.i === i) || o.px === undefined ? [o.x, o.y] : [o.px + (o.x - o.px) * al, o.py + (o.y - o.py) * al];
+  plx.setTransform(d, 0, 0, d, 0, 0); plx.clearRect(0, 0, w, h);
+  plx.strokeStyle = 'rgba(29,36,36,.12)'; plx.lineWidth = 1; plx.beginPath(); plx.moveTo(0, h - .5); plx.lineTo(w, h - .5); plx.stroke();
+  P.toys.forEach((o, i) => {
+    const g = TOYS[i], [x, y] = pos(o, i), X = x * s, Y = y * s; plx.fillStyle = plx.strokeStyle = g.c;
+    if (g.sh === 'c' && g.ring) { plx.lineWidth = g.r * .5 * s; plx.beginPath(); plx.arc(X, Y, g.r * .75 * s, 0, 6.3); plx.stroke(); }
+    else if (g.sh === 'c') { plx.beginPath(); plx.arc(X, Y, g.r * s, 0, 6.3); plx.fill(); plx.strokeStyle = 'rgba(255,255,255,.55)'; plx.lineWidth = 2; plx.beginPath(); plx.arc(X, Y, g.r * .62 * s, o.ang, o.ang + 1.3); plx.stroke(); }
+    else { plx.beginPath(); plx.roundRect ? plx.roundRect(X - g.w / 2 * s, Y - g.h / 2 * s, g.w * s, g.h * s, 3) : plx.rect(X - g.w / 2 * s, Y - g.h / 2 * s, g.w * s, g.h * s); plx.fill(); }
+  });
+  const [bx, by] = pos(P.bod, -1), BX = bx * s, BY = by * s, Rr = BODY_R * s;
+  if (pplan && pplan.goal && !asleep) { plx.strokeStyle = 'rgba(255,106,61,.35)'; plx.setLineDash([3, 4]); plx.lineWidth = 1; plx.beginPath(); plx.moveTo(BX, BY); plx.lineTo(pplan.goal[0] * s, pplan.goal[1] * s); plx.stroke(); plx.setLineDash([]); }
+  const gl = plx.createRadialGradient(BX, BY, Rr * .6, BX, BY, Rr * 1.9); gl.addColorStop(0, `rgba(255,106,61,${asleep ? .12 : .28})`); gl.addColorStop(1, 'rgba(255,106,61,0)');
+  plx.fillStyle = gl; plx.fillRect(BX - Rr * 2, BY - Rr * 2, Rr * 4, Rr * 4);
+  plx.globalAlpha = asleep ? .5 : 1; plx.fillStyle = '#ff6a3d'; plx.beginPath(); plx.arc(BX, BY, Rr, 0, 6.3); plx.fill(); plx.globalAlpha = 1;
+  if (P.hold >= 0) { plx.strokeStyle = '#ff6a3d'; plx.lineWidth = 2; plx.beginPath(); plx.arc(BX, BY, Rr + 4, 0, 6.3); plx.stroke(); }
+}
+$('#padTabs').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const v = b.dataset.v;
+  for (const x of $('#padTabs').children) x.setAttribute('aria-selected', x === b);
+  $('#pad').hidden = v !== 'dessin'; $('#bClear').hidden = v !== 'dessin'; play.hidden = v !== 'jeu'; $('#bTidy').hidden = v !== 'jeu';
+  canvasDirty = true;
+});
+$('#bTidy').onclick = () => { stopPlay(); uHeld = null; const fresh = newPlay(B.seed); B.pl.toys.forEach((o, i) => Object.assign(o, fresh.toys[i])); };
+
 /* ---------- une "pensée" toutes les 100 ms ---------- */
 function tick() {
   const dt = .1; B.ticks++; if (!asleep) B.awake++;
@@ -943,11 +1219,13 @@ function tick() {
   if (asleep) sleepTick();
   else {
     const dur = B.ticks - actT;
-    if ((act === 'écouter' && dur > 25) || (act === 'rêvasser' && dur > 12) || (act === 'parler' && !typing) || (act === 'dessiner' && !stroke)) choose();
+    if ((act === 'écouter' && dur > 25) || (act === 'rêvasser' && dur > 12) || (act === 'parler' && !typing) || (act === 'dessiner' && !stroke) || (act === 'jouer' && !pplan)) choose();
+    if (act === 'jouer') planTick();
     if (act === 'parler') typeTick();
     if (act === 'dessiner') strokeTick();
     if (act === 'écouter' && dur === 25) reward(0, 'écouter', actF);
   }
+  playTick();
   if (grp && B.ticks - grp.tEnd > 25) finalizeGroup();
   if (visDirty && ++sinceVis > 5) { sinceVis = 0; visDirty = false; see(); }
   gwTick();
@@ -986,7 +1264,7 @@ function drawAv(t) {   // Blip : un cercle de lumière. Couleur, respiration, ha
 const bars = (id, list) => { $(id).innerHTML = list.map(([k, n, d, c]) => `<div class="h"><span>${n}<small>${d}</small></span><div class="track"><span id="b-${k}" style="background:${c}"></span></div><output id="o-${k}"></output></div>`).join(''); };
 bars('#hs', HORM);
 bars('#needs', NEEDS.map(([k, n]) => [k, n, { faim: 'Phagotropine', sommeil: 'Somnogénine', compagnie: '1 − Thermocytine', reconfort: 'Rhéocortine', stimulation: 'Acédine' }[k], '#ff6a3d']));
-const REG = [['V', 'Cortex visuel', 'voit le dessin'], ['TE', 'Cortex temporal', 'relie les mots et les formes'], ['CB', 'Cervelet', 'corrige ses gestes'], ['PF', 'Cortex préfrontal', 'planifie un dessin en plusieurs traits'], ['L', 'Cortex du langage', 'réservoir récurrent, prédit les touches'], ['MI', 'Système miroir', 'touche vue, geste fait'], ['MO', 'Cortex moteur', 'tape, dessine'], ['BG', 'Ganglions de la base', 'choisit quoi faire'], ['HC', 'Hippocampe', 'souvenirs, rejeu nocturne'], ['AMY', 'Amygdale', 'ce qui compte, la surprise'], ['HY', 'Hypothalamus', 'besoins, hormones'], ['GW', 'Espace de travail', 'la prise de conscience']];
+const REG = [['V', 'Cortex visuel', 'voit le dessin et les jouets'], ['TE', 'Cortex temporal', 'relie les mots et les formes'], ['CB', 'Cervelet', 'corrige ses gestes'], ['PF', 'Cortex préfrontal', 'planifie un dessin, choisit un jouet'], ['L', 'Cortex du langage', 'réservoir récurrent, prédit les touches'], ['MI', 'Système miroir', 'touche vue, geste fait'], ['MO', 'Cortex moteur', 'tape, dessine, bouge son corps'], ['BG', 'Ganglions de la base', 'choisit quoi faire'], ['HC', 'Hippocampe', 'souvenirs, rejeu nocturne'], ['AMY', 'Amygdale', 'ce qui compte, la surprise'], ['HY', 'Hypothalamus', 'besoins, hormones'], ['GW', 'Espace de travail', 'la prise de conscience']];
 bars('#regs', REG.map(([k, n, d]) => ['r' + k, n, d, '#1fa883']));
 const setBar = (k, v) => { const b = document.getElementById('b-' + k), o = document.getElementById('o-' + k); if (!b) return; b.style.width = clamp(v) * 100 + '%'; o.textContent = Math.round(clamp(v) * 100); };
 const pct = v => Math.round(v * 100) + ' %';
@@ -1033,11 +1311,12 @@ function side() {
   }
   const bb = bias(), cb = B.cb;
   $('#cbHint').textContent = `Biais moteur initial : taille −${Math.round((1 - bb.s0) * 100)} %, inclinaison ${Math.round(Math.abs(bb.r0) * 57.3)}°. Corrigé à chaque imitation.`;
-  $('#cb').innerHTML = [['Erreur de taille', cb.n ? (cb.eS >= 0 ? '+' : '') + Math.round(cb.eS * 100) + ' %' : '?'], ['Erreur d’inclinaison', cb.n ? Math.round(cb.eR * 57.3) + '°' : '?'], ['Précision du trait', pct(cb.prec)], ['Essais', cb.n]].map(([a, b]) => `<div class="h" style="grid-template-columns:minmax(0,1fr) 4.4em"><span>${a}</span><output style="font-weight:800;color:var(--ink)">${b}</output></div>`).join('');
+  $('#cb').innerHTML = [['Erreur de taille', cb.n ? (cb.eS >= 0 ? '+' : '') + Math.round(cb.eS * 100) + ' %' : '?'], ['Erreur d’inclinaison', cb.n ? Math.round(cb.eR * 57.3) + '°' : '?'], ['Précision du trait', pct(cb.prec)], ['Essais', cb.n], ['Corps : erreur de direction', B.pl.n ? Math.round(B.pl.eA * 57.3) + '°' : '?'], ['Corps : erreur de vitesse', B.pl.n ? (B.pl.eG >= 0 ? '+' : '') + Math.round(B.pl.eG * 100) + ' %' : '?'], ['Corps : précision', pct(B.pl.prec)]].map(([a, b]) => `<div class="h" style="grid-template-columns:minmax(0,1fr) 4.4em"><span>${a}</span><output style="font-weight:800;color:var(--ink)">${b}</output></div>`).join('');
+  { const tabs = $('#padTabs').querySelectorAll('i'); tabs[0].classList.toggle('on', !asleep && act === 'dessiner'); tabs[1].classList.toggle('on', !asleep && act === 'jouer'); }
   $('#age').textContent = 'éveil ' + (mins < 60 ? Math.floor(mins) + ' min' : Math.floor(mins / 60) + ' h ' + Math.floor(mins % 60) + ' min');
   $('#nights').textContent = B.nights + (B.nights > 1 ? ' nuits' : ' nuit');
   let dn = 0; for (let j = 1; j < 5; j++) if (n[j] > n[dn]) dn = j;
-  $('#mood').textContent = asleep ? 'dort' : typing ? (Math.max(n[0], n[2], n[3]) > .6 ? 'tape, détresse : ' + NEEDS[dn][1].toLowerCase() : 'tape') : stroke ? 'dessine' : n[dn] > .6 ? 'besoin : ' + NEEDS[dn][1].toLowerCase() : act === 'rêvasser' ? 'rêvasse' : 'écoute';
+  $('#mood').textContent = asleep ? 'dort' : typing ? (Math.max(n[0], n[2], n[3]) > .6 ? 'tape, détresse : ' + NEEDS[dn][1].toLowerCase() : 'tape') : stroke ? 'dessine' : act === 'jouer' ? (B.pl.hold >= 0 ? 'joue, porte ' + TOYS[B.pl.hold].nom : 'joue') : n[dn] > .6 ? 'besoin : ' + NEEDS[dn][1].toLowerCase() : act === 'rêvasser' ? 'rêvasse' : 'écoute';
 }
 function thumbs(sel, list, empty) {
   const el = $(sel); el.innerHTML = '';
@@ -1052,9 +1331,8 @@ function thumbs(sel, list, empty) {
   }
 }
 /* ---------- visualisation de sa mémoire ---------- */
-const INNATE_BG = [[.3, .8, 0, 0, 0, 0, .3, 0, .3, 0, 0, 0, 0, 0], [-1, 0, .7, 0, 0, .3, 0, 0, 0, .4, .9, .3, .3, 0], [-.7, 0, 0, .9, .3, 0, 0, 0, 0, 0, 0, 0, 0, .3], [-.2, 0, 0, 0, 0, 0, 0, .8, 0, 0, 0, 0, 0, 0]];
-const FEAT = ['biais', 'tu tapes', 'ton message', 'ton dessin', 'curiosité', 'lien', 'stress', 'ennui', 'sommeil', 'imitation', 'besoin pressant', 'faim', 'compagnie', 'stimulation'];
-const MEMTABS = [['souvenirs', 'Souvenirs'], ['langage', 'Langage'], ['formes', 'Formes'], ['miroir', 'Miroir'], ['besoins', 'Besoins'], ['habitudes', 'Habitudes']];
+const FEAT = ['biais', 'tu tapes', 'ton message', 'ton dessin', 'curiosité', 'lien', 'stress', 'ennui', 'sommeil', 'imitation', 'besoin pressant', 'faim', 'compagnie', 'stimulation', 'ton jeu'];
+const MEMTABS = [['souvenirs', 'Souvenirs'], ['langage', 'Langage'], ['formes', 'Formes'], ['miroir', 'Miroir'], ['besoins', 'Besoins'], ['habitudes', 'Habitudes'], ['jeu', 'Jeu']];
 let memTab = 'souvenirs', memDirty = true, memT = 0, samples = [];
 const escH = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 $('#memTabs').innerHTML = MEMTABS.map(([k, l]) => `<button role="tab" data-t="${k}" aria-selected="${k === memTab}">${l}</button>`).join('');
@@ -1072,7 +1350,7 @@ function renderMemory() {
   if (memTab === 'souvenirs') {
     const list = B.eps.slice().reverse();
     V.innerHTML = `<p class="hint">Hippocampe : épisodes de la journée, rejoués la nuit du plus marquant au moins marquant. Force sous 0,25 : oublié au prochain sommeil. Oubliés depuis la naissance : ${st.forgot}.${replayQ.length ? ` En cours de rejeu : ${replayQ.length}.` : ''}</p>
-      <ul class="eps">${list.length ? list.map(e => `<li class="${e.who}${e.tag < .25 ? ' fade' : ''}"><span class="w">${e.t ? new Date(e.t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '·'}</span><span class="x">${e.txt ? escH(e.txt) : e.who === 'dessin' ? '[dessin]' : '[moment vécu]'}</span><div class="track"><span style="width:${Math.round(e.tag * 100)}%;background:${e.tag < .25 ? 'var(--mute)' : 'var(--acc)'}"></span></div><output>${e.tag.toFixed(2)}</output></li>`).join('') : '<li class="hint">vide : elle a tout rejoué en dormant</li>'}</ul>`;
+      <ul class="eps">${list.length ? list.map(e => `<li class="${e.who}${e.tag < .25 ? ' fade' : ''}"><span class="w">${e.t ? new Date(e.t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '·'}</span><span class="x">${e.txt ? escH(e.txt) : e.who === 'dessin' ? '[dessin]' : e.who === 'jeu' ? '[jeu : ' + escH(e.toy || '') + ']' : '[moment vécu]'}</span><div class="track"><span style="width:${Math.round(e.tag * 100)}%;background:${e.tag < .25 ? 'var(--mute)' : 'var(--acc)'}"></span></div><output>${e.tag.toFixed(2)}</output></li>`).join('') : '<li class="hint">vide : elle a tout rejoué en dormant</li>'}</ul>`;
   } else if (memTab === 'langage') {
     const wc = Object.entries(B.wc || {}).sort((a, b) => b[1] - a[1]).slice(0, 40), sw = Object.entries(B.sw || {}).sort((a, b) => b[1] - a[1]).slice(0, 30);
     const letters = [...'abcdefghijklmnopqrstuvwxyz'].map(c => [c, lmProbe(KI.get(c))]);
@@ -1092,6 +1370,11 @@ function renderMemory() {
     V.innerHTML = `<p class="hint">Système miroir : pour chaque touche, à quel point voir la touche déclenche le geste qui la produit. Appris en se voyant taper. Maîtrisées : ${pct(mirrorLevel())}.</p><div class="kb" id="memKb">${kb}</div>`;
   } else if (memTab === 'besoins') {
     V.innerHTML = `<p class="hint">Ce qu'elle a appris à « dire » pour chaque besoin : les touches de ses cris qui ont été suivies d'un soulagement.</p><table class="hm"><tr><th>besoin</th><th>son cri appris</th><th style="text-align:right">force</th></tr>${NEEDS.map(([k, l], j) => { const top = Array.from({ length: K }, (_, q) => [q, B.NK[j * K + q]]).sort((a, b) => b[1] - a[1]).filter(x => x[1] > .01).slice(0, 6); return `<tr><th>${l}</th><td style="text-align:left;color:var(--her)">${top.length ? escH(top.map(([q]) => KEYS[q] === ' ' ? '␣' : KEYS[q]).join('')) : '·'}</td><td>${top.length ? top[0][1].toFixed(2) : '0'}</td></tr>`; }).join('')}</table>`;
+  } else if (memTab === 'jeu') {
+    const P = B.pl, f2 = v => v.toFixed(2), okC = c => c && (c.o ?? c.p) >= 0;
+    V.innerHTML = `<p class="hint">Ce qu'elle a appris des jouets en les touchant et en te regardant jouer. « Roule » : part de sa vitesse qu'elle s'attend à voir le jouet garder une demi-seconde après une poussée. « Rebond » : part de la vitesse qu'elle attend après une chute (valeur réelle entre parenthèses). Surprise : son erreur récente.</p>
+      <table class="hm"><tr><th>jouet</th><th style="text-align:right">touché</th><th style="text-align:right">roule</th><th style="text-align:right">rebond</th><th style="text-align:right">surprise</th><th>pour elle</th></tr>${TOYS.map((T, i) => { const k = P.know[i], c = okC(P.cat && P.cat[i]) ? P.cat[i] : null, wf = c ? (c.o !== undefined ? wordForO(c.o) : wordFor(c.p)) : null; return `<tr><th>${T.nom}</th><td>${k.touch}</td><td>${f2(k.mob)}</td><td>${f2(k.bou)} <small style="color:var(--mute)">(${f2(T.e)})</small></td><td>${f2(k.pe)}</td><td style="text-align:left">${c ? (c.o !== undefined ? 'objet' : 'forme') + (wf && wf.s > .15 ? ' « ' + escH(wf.w) + ' »' : '') : '·'}</td></tr>`; }).join('')}</table>
+      <table class="hm"><tr><th>geste</th><th style="text-align:right"></th></tr><tr><th>attraper (probabilité au contact)</th><td>${pct(P.grip)}</td></tr><tr><th>biais de naissance du corps</th><td>${Math.round(P.th0 * 57.3)}°, vitesse ×${f2(P.g0)}</td></tr><tr><th>correction apprise par le cervelet</th><td>${Math.round(P.cr * 57.3)}°, ×${f2(P.cg)}</td></tr><tr><th>contacts, prises, lâchers, parties</th><td>${P.st.touch}, ${P.st.grips}, ${P.st.drops}, ${P.st.bouts}</td></tr></table>`;
   } else if (memTab === 'habitudes') {
     const col = v => v > 0 ? `color-mix(in srgb,var(--her) ${Math.min(100, Math.round(v * 60))}%,transparent)` : `color-mix(in srgb,#4f7bd8 ${Math.min(100, Math.round(-v * 60))}%,transparent)`;
     V.innerHTML = `<p class="hint">Ganglions de la base : poids appris par action. Entre parenthèses, l'écart avec ses penchants de naissance, creusé par la dopamine.</p><div class="scroll"><table class="hm"><tr><th></th>${ACTS.map(a => `<th style="text-align:right">${a}</th>`).join('')}</tr>${FEAT.map((f, i) => `<tr><th>${f}</th>${ACTS.map((a, ai) => { const v = B.bg[ai][i], d = v - INNATE_BG[ai][i]; return `<td style="background:${col(v)}">${v.toFixed(2)}${Math.abs(d) > .02 ? ` <small style="color:var(--mute)">(${d > 0 ? '+' : ''}${d.toFixed(2)})</small>` : ''}</td>`; }).join('')}</tr>`).join('')}</table></div>`;
@@ -1104,7 +1387,7 @@ const mirrorLevel = () => { let s = 0; for (let k = 0; k < K; k++) s += B.MI[k *
 const enc = (arr, sc) => { const q = new Int16Array(arr.length); for (let i = 0; i < arr.length; i++) q[i] = Math.max(-32767, Math.min(32767, Math.round(arr[i] * sc))); let s = ''; const u = new Uint8Array(q.buffer); for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
 const dec = (b, sc, n) => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); const q = new Int16Array(u.buffer), f = new Float32Array(n); for (let i = 0; i < n; i++) f[i] = q[i] / sc; return f; };
 function serialize() {
-  return { v: 2, fv: 2, seed: B.seed, name: B.name, born: B.born, ticks: B.ticks, awake: B.awake, nights: B.nights, H: B.H, Wout: enc(B.Wout, 2000), MI: enc(B.MI, 30000), NK: enc(B.NK, 30000), P: enc(B.P, 30000), SP: enc(B.SP, 2000), bg: B.bg, wA: B.wA, wE: B.wE, wE2: B.wE2, drawSkill: B.drawSkill, freq: Array.from(B.freq), st: B.st, eps: B.eps.slice(-80).map(e => ({ who: e.who, txt: e.txt.slice(0, 120), tag: +e.tag.toFixed(2), n: e.n.map(x => +x.toFixed(2)), t: e.t })), wc: B.wc || {}, sw: B.sw || {}, journal: B.journal, chat: B.chat.slice(-40), dream: B.dream, words: [...userWords].slice(-300), PF: enc(B.PF, 10000), EX: B.EX, useS: Array.from(B.useS), seenS: B.seenS, seenO: B.seenO, seenW: B.seenW, lastCons: B.lastCons, savedAt: Date.now(), vocab: B.vocab, A: enc(B.A, 30000), cb: B.cb, dreamShapes: B.dreamShapes, objs: B.objs, AO: enc(B.AO, 30000) };
+  return { v: 2, fv: 2, seed: B.seed, name: B.name, born: B.born, ticks: B.ticks, awake: B.awake, nights: B.nights, H: B.H, Wout: enc(B.Wout, 2000), MI: enc(B.MI, 30000), NK: enc(B.NK, 30000), P: enc(B.P, 30000), SP: enc(B.SP, 2000), bg: B.bg, wA: B.wA, wE: B.wE, wE2: B.wE2, drawSkill: B.drawSkill, freq: Array.from(B.freq), st: B.st, eps: B.eps.slice(-80).map(e => ({ who: e.who, txt: e.txt.slice(0, 120), tag: +e.tag.toFixed(2), n: e.n.map(x => +x.toFixed(2)), t: e.t, toy: e.toy })), wc: B.wc || {}, sw: B.sw || {}, journal: B.journal, chat: B.chat.slice(-40), dream: B.dream, words: [...userWords].slice(-300), PF: enc(B.PF, 10000), EX: B.EX, useS: Array.from(B.useS), seenS: B.seenS, seenO: B.seenO, seenW: B.seenW, lastCons: B.lastCons, savedAt: Date.now(), vocab: B.vocab, A: enc(B.A, 30000), cb: B.cb, dreamShapes: B.dreamShapes, objs: B.objs, AO: enc(B.AO, 30000), pl: B.pl };
 }
 function restore(d) {
   if (!d || d.v !== 2) return;
@@ -1121,6 +1404,8 @@ function restore(d) {
   }
   if (d.useS) { B.useS = Float32Array.from(d.useS); B.vocab = d.vocab || []; B.A = dec(d.A, 30000, NS * NW); B.cb = d.cb; B.dreamShapes = d.dreamShapes || []; }
   if (d.objs) { B.objs = d.objs; B.AO = dec(d.AO, 30000, NO * NW); }
+  B.bg = d.bg.map((w, i) => w.length < FEAT.length ? [...w, ...INNATE_BG[i].slice(w.length)] : w); while (B.bg.length < ACTS.length) B.bg.push(INNATE_BG[B.bg.length].slice());   // anciennes mémoires : l'envie de jouer arrive avec ses penchants de naissance
+  B.pl = d.pl || newPlay(B.seed); B.pl.hold = -1;
   B.wc = d.wc || {}; B.sw = d.sw || {}; memDirty = true; B.st = { mergedS: 0, mergedO: 0, recycled: 0, faded: 0, ...B.st };
   if (d.fv !== 2) for (let p = 0; p < NS; p++) if (B.useS[p] && B.EX[p]) B.PF.set(feat(B.EX[p]), p * NF);   // vision v2 : ses prototypes sont recalculés depuis l'exemple gardé pour chaque forme
   B.seenS = d.seenS || new Array(NS).fill(B.ticks); B.seenO = d.seenO || B.objs.map(() => B.ticks); B.seenW = d.seenW || B.vocab.map(() => B.ticks); B.lastCons = d.lastCons ?? B.ticks;   // anciennes mémoires : tout compte comme vu aujourd'hui, rien ne décline dès la première nuit
@@ -1166,7 +1451,7 @@ function fastForward(sec) {
   if (!(sec > 60)) return;
   sec = Math.min(sec, 7 * 86400);
   const H = B.H, dt = 10; let slept = 0, hungry = false;
-  if (typing) finishTyping(); stroke = null;
+  if (typing) finishTyping(); stroke = null; stopPlay(); for (const o of B.pl.toys) { o.vx = o.vy = 0; } B.pl.bod.vx = B.pl.bod.vy = 0;
   for (let t = 0; t < sec; t += dt) {
     H.phago = Math.min(.8, H.phago + dt / (asleep ? 1800 : 900));
     H.thermo -= H.thermo * dt / 120;
@@ -1261,6 +1546,7 @@ function advance() {
   if (el > 600000) { fastForward(el / 1000); return; }   // ordinateur en veille ou onglet gelé longtemps
   tAcc += el; let n = 0;
   while (tAcc >= 100 && n < 6000) { tAcc -= 100; for (let i = 0; i < speed; i++) tick(); n++; }
+  if (n) lastTickWall = now;
   if (n >= 6000) tAcc = 0;
 }
 setInterval(advance, 100);
@@ -1268,11 +1554,12 @@ function frame(now) {
   const dt = Math.min(250, now - last); last = now;
   drawAv(now / 1000);
   if (canvasDirty) { canvasDirty = false; drawPad(); }
+  drawPlay();
   sideAcc += dt; if (sideAcc > 250) { sideAcc = 0; side(); }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__journey = () => ({ B, save, consolidate, catSim, seeObject, sleep: () => sleep(), describe, objSim, wordForObj, objFor, finalizeGroup, wordFor, shapeFor, geom, feat, seeShape, wordForActs, fastForward, needs: needs(), act, asleep, gw, typing, echo, userKey, sendUser: t => { inp.value = t; sendUser(); }, feed: () => $('#bFeed').click(), tick, mirrorLevel });
+window.__journey = () => ({ B, save, plan: () => pplan, playNow: () => { act = "jouer"; actF = feats(); actT = B.ticks; startPlay(); }, setAct: a => { act = a; }, consolidate, catSim, seeObject, sleep: () => sleep(), describe, objSim, wordForObj, objFor, finalizeGroup, wordFor, shapeFor, geom, feat, seeShape, wordForActs, fastForward, needs: needs(), act, asleep, gw, typing, echo, userKey, sendUser: t => { inp.value = t; sendUser(); }, feed: () => $('#bFeed').click(), tick, mirrorLevel });
 }
 </script>
 </body></html>
