@@ -92,7 +92,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--teal);outline-o
 <p class="hint">Les propriétés que les principales théories scientifiques associent à la conscience. Les cocher ne prouve pas qu'elle ressent quoi que ce soit : personne ne sait encore le mesurer.</p>
 <ul class="ind" id="ind"></ul></section>
 <section class="card"><h2>Son dernier rêve</h2><p class="hint">Ce que son cortex du langage produit tout seul pendant qu'elle dort, et les formes que son imagination dessine.</p><p id="dream">Elle n'a pas encore dormi.</p><div class="thumbs" id="dreamShapes"></div></section>
-<section class="card"><h2>Ce que les formes lui évoquent</h2><p class="hint">Son cortex temporal relie les mots que tu tapes aux formes que tu dessines au même moment. Dessine un rond en écrivant « rond », plusieurs fois. « ≈ » : une forme qui lui rappelle ce mot par ressemblance.</p><div class="thumbs" id="assoc"></div></section>
+<section class="card"><h2>Ce que les formes et les objets lui évoquent</h2><p class="hint">Son cortex temporal relie les mots que tu tapes aux formes que tu dessines au même moment. Dessine un rond en écrivant « rond », plusieurs fois. « ≈ » : une forme qui lui rappelle ce mot par ressemblance. Un dessin en plusieurs traits faits à la suite devient un seul objet, et le mot va à l'objet entier.</p><div class="thumbs" id="assoc"></div></section>
 <section class="card"><h2>Son cervelet</h2><p class="hint" id="cbHint"></p><div id="cb"></div></section>
 <section class="card"><h2>Sa mémoire</h2><p class="hint">Une copie de tout ce qu'elle est : ses connexions, ses souvenirs, son journal, vos derniers échanges. Garde-la en sécurité avant une mise à jour, ou pour l'emmener dans une autre version de Journey.</p>
 <div class="row" style="justify-content:flex-start"><button id="bExp">Sauvegarder sa mémoire</button><button id="bImp">Restaurer une mémoire</button><input type="file" id="fImp" accept=".json,application/json" hidden></div>
@@ -163,7 +163,7 @@ const SRC = ['tes mots', 'ses propres mots', 'le dessin', 'son corps', 'un souve
 const EMO = [['joie', 'de la joie', '#f0b429'], ['tendresse', 'de la tendresse', '#ff6fa8'], ['tristesse', 'de la tristesse', '#4f7bd8'], ['colere', 'de la colère', '#e5484d'], ['peur', 'de la peur', '#8e6bd8'], ['surprise', 'de la surprise', '#2bb894']];
 const emoT = new Float32Array(EMO.length);   // l'émotion perçue colore ce qu'elle entend pendant quelques secondes
 const ACTS = ['écouter', 'parler', 'dessiner', 'rêvasser'];
-const NS = 24, SH = 144, NW = 200, NF = 15;   // cortex temporal : formes (indépendantes de la position) et mots
+const NS = 24, SH = 144, NW = 200, NF = 15, NO = 24;   // NO : objets faits de plusieurs traits   // cortex temporal : formes (indépendantes de la position) et mots
 const NR = 240, KIN = 24, NIN = 2 * K + SRC.length + NEEDS.length + EMO.length, NP = 24, VIS = 512, SPD = 7 + SRC.length + 1;
 
 /* ---------- naissance ---------- */
@@ -185,6 +185,7 @@ function born(seed) {
     vocab: [], A: new Float32Array(NS * NW),            // cortex temporal : quel mot va avec quelle forme
     cb: { s: 1, r: 0, prec: 0, eS: 0, eR: 0, n: 0 },     // cervelet : corrections apprises de ses gestes
     dreamShapes: [],
+    objs: [], AO: new Float32Array(NO * NW),            // objets : parties et relations, et les mots qui vont avec un objet entier
     st: { heard: 0, said: 0, hits: 0, lmN: 0, accE: 0, chE: 0, agE: .5, spE: 0, spBase: 0, confC: .5, confW: .5, ign: 0, body: 0, rewards: 0, forgot: 0, imit: 0 },
     eps: [], journal: [], chat: [], dream: ''
   };
@@ -209,8 +210,8 @@ const once = (key, txt) => { if (!B.journal.some(j => j.k === key)) { B.journal.
 let speed = 1, asleep = false, act = 'écouter', actT = 0, actF = null, lastSaid = null;
 let typing = null, stroke = null, echo = null, gw = { src: -1, label: '', s: 0 }, gwPrevF = null, stream = [];
 let lastUserT = -1e9, userKeysRecent = 0, userDrewT = -1e9, userMsgT = -1e9, lastMotorKey = -1, lastMotorT = -1e9, drawingNow = false;
-let surpE = 4, visNov = 0, regs = { V: 0, TE: 0, L: 0, MI: 0, MO: 0, CB: 0, BG: 0, HC: 0, AMY: 0, HY: 0, GW: 0 }, cands = [], replayQ = [], userWords = new Set();
-let dreamDirty = true, recentWords = [], recentShapes = [], evoke = null, imagine = null, assocDirty = true;
+let surpE = 4, visNov = 0, regs = { V: 0, TE: 0, L: 0, MI: 0, MO: 0, CB: 0, PF: 0, BG: 0, HC: 0, AMY: 0, HY: 0, GW: 0 }, cands = [], replayQ = [], userWords = new Set();
+let grp = null, dreamDirty = true, recentWords = [], recentShapes = [], evoke = null, imagine = null, assocDirty = true;
 let emoFlash = null, pressT = -1e9, prevNeed = null, hugT = 0, sinceVis = 0, canvasDirty = true, visDirty = true;
 const strokes = [];
 const needs = () => { const H = B.H; return [H.phago, H.somno, clamp(1 - H.thermo * 1.4), H.rheo, H.acedine]; };
@@ -288,15 +289,17 @@ inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault
 $('#kbT').addEventListener('click', e => { const b = e.target.closest('b'); if (!b) return; const k = b.dataset.k; if (k === '⏎') sendUser(); else { inp.value += k; userKey(k); } });
 function sendUser() {
   const txt = inp.value.trim(); inp.value = ''; if (!txt) return;
+  finalizeGroup();   // un dessin en cours est considéré comme fini quand tu parles
   userKey('⏎'); say('toi', txt);
   userMsgT = B.ticks; B.H.thermo = clamp(B.H.thermo + .18); B.H.rheo = Math.max(0, B.H.rheo - .05);
   for (const w of txt.toLowerCase().split(/[^\p{L}']+/u)) if (w.length >= 3) {
     userWords.add(w);
     const i = vocabIdx(w); if (i < 0) continue;
-    for (const sh of recentShapes) if (B.ticks - sh.t < 80) assoc(sh.act, i);   // une forme vue autour du mot
+    for (const sh of recentShapes) if (B.ticks - sh.t < 80) (sh.kind === 'obj' ? assocO : assoc)(sh.act, i);   // une forme ou un objet vu autour du mot
     recentWords.push({ i, t: B.ticks });
-    const sf = shapeFor(i);
-    if (sf && sf.s > .25) { imagine = { p: sf.p, w, t: B.ticks }; cands.push({ src: 2, label: `« ${w} » lui fait imaginer une forme`, s: .75 }); regs.TE = 1; }
+    const sf = shapeFor(i), of = objFor(i);
+    if (of && of.s > .25 && (!sf || of.s >= sf.s)) { imagine = { kind: 'obj', o: of.o, w, t: B.ticks }; cands.push({ src: 2, label: `« ${w} » lui fait imaginer un objet`, s: .75 }); regs.TE = 1; regs.PF = 1; }
+    else if (sf && sf.s > .25) { imagine = { kind: 'shape', p: sf.p, w, t: B.ticks }; cands.push({ src: 2, label: `« ${w} » lui fait imaginer une forme`, s: .75 }); regs.TE = 1; }
   }
   recentWords = recentWords.filter(x => B.ticks - x.t < 80);
   echo = { s: [...txt.toLowerCase()].map(norm).filter(c => c !== null), ptr: 0 };
@@ -354,14 +357,7 @@ pad.addEventListener('pointerup', () => {
   if (mine.pts.length > 2) {
     userDrewT = B.ticks; lastUserT = B.ticks; B.lastUserStroke = mine.pts.slice(); agency(2, drawingNow, false); visDirty = true; social(); episode('dessin', '', .2);
     const { p, act } = seeShape(mine.pts, 'toi');
-    for (const w of recentWords) if (B.ticks - w.t < 80) assoc(act, w.i);   // un mot entendu autour du dessin
-    recentShapes.push({ act, t: B.ticks }); recentShapes = recentShapes.filter(x => B.ticks - x.t < 80);
-    const wf = wordForActs(act);
-    if (wf && wf.s > .1) {
-      const sure = wf.s > .25; evoke = { w: wf.w, p, t: B.ticks, s: wf.s };
-      cands.push({ src: 2, label: sure ? `ton dessin lui évoque « ${wf.w} »` : `ton dessin ressemble un peu à « ${wf.w} »`, s: .5 + wf.s }); regs.TE = 1;
-      if (wf.p !== p) once('gen:' + wf.w, `A reconnu « ${wf.w} » dans une forme qu’elle n’avait encore jamais associée à ce mot`);
-    }
+    addToGroup({ pts: mine.pts.slice(), p, act });
   }
   mine = null;
 });
@@ -371,7 +367,7 @@ function drawPad() {
   if (pad.width !== Math.round(w * d)) { pad.width = Math.round(w * d); pad.height = Math.round(h * d); }
   px.setTransform(d, 0, 0, d, 0, 0); px.clearRect(0, 0, w, h); px.lineCap = 'round'; px.lineJoin = 'round';
   for (const s of strokes) { px.strokeStyle = s.who === 'toi' ? '#1d2424' : '#ff6a3d'; px.lineWidth = s.who === 'toi' ? 3 : 3.5; px.beginPath(); s.pts.forEach((p, i) => i ? px.lineTo(p[0] * w, p[1] * h) : px.moveTo(p[0] * w, p[1] * h)); px.stroke(); }
-  if (stroke) { const p = stroke.plan[Math.min(stroke.i, stroke.plan.length - 1)]; px.fillStyle = '#ff6a3d'; px.beginPath(); px.arc(p[0] * w, p[1] * h, 5, 0, 6.3); px.fill(); }
+  if (stroke) { const p = stroke.plan[Math.min(stroke.i, stroke.plan.length - 1)] || [0, 0]; px.fillStyle = '#ff6a3d'; px.beginPath(); px.arc(p[0] * w, p[1] * h, 5, 0, 6.3); px.fill(); }
 }
 
 /* ---------- cortex visuel : apprend des formes par compétition ---------- */
@@ -494,6 +490,80 @@ function cerebellum(made, target) {   // compare le geste fait au geste voulu, c
   if (cb.n > 5 && Math.abs(cb.eS) < .12) once('cb', 'Son cervelet a corrigé la taille de ses gestes');
 }
 
+/* ---------- regroupement (Gestalt) : des traits proches, faits à la suite, forment un seul objet ---------- */
+const boxOf = pts => { let x0 = 9, y0 = 9, x1 = -9, y1 = -9; for (const p of pts) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); } return [x0, y0, x1, y1]; };
+const near = (a, b, m = .06) => a[0] - m <= b[2] && b[0] - m <= a[2] && a[1] - m <= b[3] && b[1] - m <= a[3];
+function addToGroup(st) {
+  const box = boxOf(st.pts);
+  if (grp && B.ticks - grp.tEnd < 30 && near(grp.box, box)) { grp.strokes.push(st); grp.box = [Math.min(grp.box[0], box[0]), Math.min(grp.box[1], box[1]), Math.max(grp.box[2], box[2]), Math.max(grp.box[3], box[3])]; }
+  else { finalizeGroup(); grp = { strokes: [st], box }; }
+  grp.tEnd = B.ticks;
+}
+function finalizeGroup() {
+  const g = grp; grp = null; if (!g) return;
+  if (g.strokes.length === 1) unitShape(g.strokes[0]); else unitObject(g.strokes);
+  recentShapes = recentShapes.filter(x => B.ticks - x.t < 80);
+}
+function unitShape(st) {   // une forme seule : les mots vont à la forme
+  const { p, act } = st;
+  for (const w of recentWords) if (B.ticks - w.t < 80) assoc(act, w.i);
+  recentShapes.push({ kind: 'shape', act, t: B.ticks });
+  B.lastUserUnit = { kind: 'shape', strokes: [st.pts] };
+  const wf = wordForActs(act);
+  if (wf && wf.s > .1) {
+    const sure = wf.s > .25; evoke = { w: wf.w, p, t: B.ticks, s: wf.s };
+    cands.push({ src: 2, label: sure ? `ton dessin lui évoque « ${wf.w} »` : `ton dessin ressemble un peu à « ${wf.w} »`, s: .5 + wf.s }); regs.TE = 1;
+    if (wf.p !== p) once('gen:' + wf.w, `A reconnu « ${wf.w} » dans une forme qu’elle n’avait encore jamais associée à ce mot`);
+  }
+}
+/* ---------- cortex inférotemporal : un objet = des parties + leurs places et tailles relatives ---------- */
+function describe(list) {   // list : [{pts, p}]
+  const all = list.flatMap(x => x.pts), b = boxOf(all), S = Math.max(b[2] - b[0], b[3] - b[1], .02), ox = (b[0] + b[2]) / 2, oy = (b[1] + b[3]) / 2;
+  return list.map(x => { const bb = boxOf(x.pts); return { p: x.p, x: +(((bb[0] + bb[2]) / 2 - ox) / S).toFixed(3), y: +(((bb[1] + bb[3]) / 2 - oy) / S).toFixed(3), s: +Math.max(.03, Math.max(bb[2] - bb[0], bb[3] - bb[1]) / S).toFixed(3), pts: normEx(x.pts) }; }).sort((a, c) => c.s - a.s);
+}
+const catSim = (p, q) => p === q ? 1 : simF(B.PF.subarray(p * NF, p * NF + NF), q * NF);
+function objSim(A, Bp) {   // les mêmes parties, aux mêmes places, aux mêmes tailles
+  const used = new Set(); let tot = 0;
+  for (const a of A) {
+    let best = 0, bj = -1;
+    Bp.forEach((b, j) => { if (used.has(j)) return; const sc = catSim(a.p, b.p) * Math.exp(-((a.x - b.x) ** 2 + (a.y - b.y) ** 2) / .045) * Math.exp(-(Math.log(a.s / b.s) ** 2) / .5); if (sc > best) { best = sc; bj = j; } });
+    if (bj >= 0) { used.add(bj); tot += best; }
+  }
+  return tot / Math.max(A.length, Bp.length);
+}
+function seeObject(parts, who) {
+  const act = new Float32Array(NO); let best = -1, bs = 0;
+  B.objs.forEach((o, i) => { act[i] = objSim(parts, o.parts); if (act[i] > bs) { bs = act[i]; best = i; } });
+  regs.V = 1; regs.PF = Math.max(regs.PF, .5); assocDirty = true;
+  if (bs < .55 && B.objs.length < NO) { B.objs.push({ parts, use: 1 }); const i = B.objs.length - 1; act[i] = 1; return { o: i, act, novel: true }; }
+  if (best < 0) return { o: -1, act };
+  if (who === 'toi' && bs > .7) B.objs[best].parts = parts;   // l'exemple le plus récent devient son modèle
+  B.objs[best].use++;
+  return { o: best, act };
+}
+function unitObject(list) {   // un objet : les mots vont à l'objet entier, pas à ses parties
+  const parts = describe(list), { o, act, novel } = seeObject(parts, 'toi');
+  once('obj1', 'A vu pour la première fois un dessin fait de plusieurs traits comme un seul objet');
+  for (const w of recentWords) if (B.ticks - w.t < 80) assocO(act, w.i);
+  recentShapes.push({ kind: 'obj', act, t: B.ticks });
+  B.lastUserUnit = { kind: 'obj', strokes: list.map(x => x.pts), parts };
+  const wf = wordForObj(act);
+  if (wf && wf.s > .1) { evoke = { w: wf.w, o, t: B.ticks, s: wf.s }; cands.push({ src: 2, label: wf.s > .25 ? `ton dessin lui évoque « ${wf.w} »` : `ton dessin ressemble un peu à « ${wf.w} »`, s: .5 + wf.s }); regs.TE = 1; }
+  else cands.push({ src: 2, label: novel ? `un objet nouveau, en ${list.length} parties` : 'un objet qu’elle connaît', s: .6 });
+}
+function assocO(act, i) { for (let o = 0; o < NO; o++) { if (act[o] < .2) continue; const j = o * NW + i; B.AO[j] += .25 * (.3 + B.H.mnemo) * act[o] * (1 - B.AO[j]); } regs.TE = 1; assocDirty = true; }
+function wordForO(o) {
+  let best = null, bs = 0;
+  for (let i = 0; i < B.vocab.length; i++) { let m = 0; for (let q = 0; q < B.objs.length; q++) m += B.AO[q * NW + i]; const sc = B.AO[o * NW + i] - m / Math.max(1, B.objs.length); if (sc > bs) { bs = sc; best = i; } }
+  return best === null ? null : { w: B.vocab[best], s: bs };
+}
+function wordForObj(act) { let best = null; for (let o = 0; o < B.objs.length; o++) { if (act[o] < .2) continue; const wf = wordForO(o); if (wf && (!best || act[o] * wf.s > best.s)) best = { w: wf.w, s: act[o] * wf.s, o }; } return best; }
+function objFor(i) {
+  let best = null, bs = 0;
+  for (let o = 0; o < B.objs.length; o++) { let m = 0; for (let j = 0; j < B.vocab.length; j++) m += B.AO[o * NW + j]; const sc = B.AO[o * NW + i] - m / Math.max(1, B.vocab.length); if (sc > bs) { bs = sc; best = o; } }
+  return best === null ? null : { o: best, s: bs };
+}
+
 /* ---------- hippocampe : épisodes marqués par l'émotion, rejoués la nuit ---------- */
 function episode(who, txt, base) {
   const tag = clamp(B.H.mnemo * (1 - .5 * B.H.rheo) + base);
@@ -601,38 +671,52 @@ function needRelief(n0, n1) {
 
 /* ---------- dessiner ---------- */
 function startStroke() {
-  const L = B.lastUserStroke, H = B.H; let plan;
-  const place = () => [.25 + Math.random() * .5, .25 + Math.random() * .5];
+  const L = B.lastUserUnit, H = B.H, place = () => [.3 + Math.random() * .4, .3 + Math.random() * .4];
+  let plans = null, meta = {};
   if (imagine && B.ticks - imagine.t < 120) {   // dessiner ce qu'un mot lui fait imaginer
-    const pts = protoPts(imagine.p);
-    if (pts.length > 2) { plan = motor(pts.map(([x, y]) => [(x - .5) * .4, (y - .5) * .4]), place()); plan.imagined = imagine; }
+    if (imagine.kind === 'obj' && B.objs[imagine.o]) { const c = place(), S = .32; plans = B.objs[imagine.o].parts.map(pt => motor(pt.pts.map(([x, y]) => [(pt.x + x * pt.s) * S, (pt.y + y * pt.s) * S]), c)); meta.imagined = imagine; }
+    else if (imagine.kind !== 'obj') { const pts = protoPts(imagine.p); if (pts.length > 2) { plans = [motor(pts.map(([x, y]) => [(x - .5) * .4, (y - .5) * .4]), place())]; meta.imagined = imagine; } }
     imagine = null;
   }
-  if (!plan && L && Math.random() < .5 + H.thermo * .5) {   // imiter ton dernier trait : son cervelet corrige ses biais au fil des essais
-    const g = geom(L), c = [clamp(g.cx + (Math.random() - .5) * .4, .15, .85), clamp(g.cy + (Math.random() - .5) * .3, .15, .85)];
-    plan = motor(L.map(p => [p[0] - g.cx, p[1] - g.cy]), c);
-    plan.imit = true;
-  } else if (!plan) {   // gribouiller
-    let x = Math.random(), y = Math.random(), a = Math.random() * 6.3; plan = [];
+  if (!plans && L && Math.random() < .5 + H.thermo * .5) {   // imiter ton dernier dessin, trait par trait ; son cervelet corrige ses biais
+    const all = L.strokes.flat(), g = geom(all), c = [clamp(g.cx + (Math.random() - .5) * .4, .15, .85), clamp(g.cy + (Math.random() - .5) * .3, .15, .85)];
+    plans = L.strokes.map(st => motor(st.map(p => [p[0] - g.cx, p[1] - g.cy]), c)); meta.imit = L;
+  } else if (!plans) {   // gribouiller
+    let x = Math.random(), y = Math.random(), a = Math.random() * 6.3; const plan = [];
     for (let i = 0; i < 20 + Math.random() * 30; i++) { a += (Math.random() - .5) * (1 + H.neo * 2); x = clamp(x + Math.cos(a) * .02); y = clamp(y + Math.sin(a) * .02); plan.push([x, y]); }
+    plans = [plan];
   }
-  stroke = { plan, i: 0, s: { who: 'elle', pts: [] } }; strokes.push(stroke.s); drawingNow = true;
-  const hers = strokes.filter(x => x.who === 'elle'); if (hers.length > 8) strokes.splice(strokes.indexOf(hers[0]), 1);   // ses vieux traits s'effacent
+  if (plans.length > 1) regs.PF = 1;
+  stroke = { plans, plan: plans[0], k: 0, i: 0, s: { who: 'elle', pts: [] }, done: [], meta, pause: 0 }; strokes.push(stroke.s); drawingNow = true;
+  const hers = strokes.filter(x => x.who === 'elle'); if (hers.length > 14) strokes.splice(strokes.indexOf(hers[0]), 1);   // ses vieux traits s'effacent
 }
 function strokeTick() {
   if (!stroke) return;
+  if (stroke.pause > 0) { stroke.pause--; return; }   // elle lève le crayon entre deux parties
   const n = 1 + Math.round(B.H.neo * 2);
   for (let q = 0; q < n && stroke.i < stroke.plan.length; q++) stroke.s.pts.push(stroke.plan[stroke.i++]);
   canvasDirty = true; regs.MO = Math.max(regs.MO, .7);
   if (stroke.i % 3 === 0) agency(3, true, true);
-  if (stroke.i >= stroke.plan.length) {
-    let rw = 0;
-    if (stroke.plan.imit && B.lastUserStroke) { const sim = cos(raster([{ pts: stroke.s.pts }], 1), raster([{ pts: B.lastUserStroke }], 1)); rw += sim * .8; if (sim > .6) once('dessin', 'A reproduit la forme d’un de tes dessins'); cerebellum(stroke.s.pts, B.lastUserStroke); }
-    const seen = stroke.s.pts.length > 2 ? seeShape(stroke.s.pts, 'elle').p : -1;
-    if (stroke.plan.imagined && seen === stroke.plan.imagined.p) { rw += .3; B.st.imagined = (B.st.imagined || 0) + 1; once('imag:' + stroke.plan.imagined.w, `A dessiné ce que « ${stroke.plan.imagined.w} » lui évoque`); }
-    reward(rw, 'dessiner', actF); lastSaid = { t: B.ticks, act: 'dessiner', f: actF, keys: [], need: needs() };
-    stroke = null; drawingNow = false; visDirty = true; act = 'écouter'; actT = B.ticks;
+  if (stroke.i < stroke.plan.length) return;
+  stroke.done.push(stroke.s.pts);
+  if (stroke.k + 1 < stroke.plans.length) {   // partie suivante du plan
+    stroke.k++; stroke.plan = stroke.plans[stroke.k]; stroke.i = 0; stroke.s = { who: 'elle', pts: [] }; strokes.push(stroke.s); stroke.pause = 2; regs.PF = 1; return;
   }
+  const m = stroke.meta, mine = stroke.done.filter(p => p.length > 2).map(pts => ({ pts, p: seeShape(pts, 'elle').p }));
+  let rw = 0;
+  if (m.imit) {
+    const target = m.imit.strokes.flat(), made = stroke.done.flat();
+    let sim;
+    if (m.imit.kind === 'obj') { sim = mine.length > 1 ? objSim(describe(mine), m.imit.parts) : 0; if (sim > .6) once('objimit', 'A reproduit un de tes dessins en plusieurs traits'); }
+    else { sim = cos(raster([{ pts: made }], 1), raster([{ pts: target }], 1)); if (sim > .6) once('dessin', 'A reproduit la forme d’un de tes dessins'); }
+    rw += sim * .8; cerebellum(made, target);
+  }
+  if (m.imagined) {
+    const ok = m.imagined.kind === 'obj' ? mine.length > 1 && seeObject(describe(mine), 'elle').o === m.imagined.o : mine.length && mine[0].p === m.imagined.p;
+    if (ok) { rw += .3; B.st.imagined = (B.st.imagined || 0) + 1; once('imag:' + m.imagined.w, m.imagined.kind === 'obj' ? `A dessiné un objet entier, ce que « ${m.imagined.w} » lui évoque` : `A dessiné ce que « ${m.imagined.w} » lui évoque`); }
+  }
+  reward(rw, 'dessiner', actF); lastSaid = { t: B.ticks, act: 'dessiner', f: actF, keys: [], need: needs() };
+  stroke = null; drawingNow = false; visDirty = true; act = 'écouter'; actT = B.ticks;
 }
 
 /* ---------- rêvasser : un souvenir remonte ---------- */
@@ -661,7 +745,8 @@ function sleepTick() {
   if (B.ticks % 70 === 0 && B.dreamShapes.length < 6) {   // imagination : son cortex visuel produit des formes de lui-même
     let best = -1, bv = 0;
     for (let p = 0; p < NS; p++) { if (!B.useS[p]) continue; const wf = wordFor(p), v = Math.log(1 + B.useS[p]) * (1 + (wf ? wf.s * 4 : 0)) * Math.random(); if (v > bv) { bv = v; best = p; } }
-    if (best >= 0) { const wf = wordFor(best), w = wf && wf.s > .25 ? wf.w : ''; B.dreamShapes.push({ p: best, w }); dreamDirty = true; regs.V = 1; cands.push({ src: 4, label: w ? `rêve d’une forme : « ${w} »` : 'rêve d’une forme', s: .55 }); }
+    if (B.objs.length && Math.random() < .4) { const o = Math.random() * B.objs.length | 0, wf = wordForO(o), w = wf && wf.s > .25 ? wf.w : ''; B.dreamShapes.push({ o, w }); dreamDirty = true; regs.V = 1; cands.push({ src: 4, label: w ? `rêve d’un objet : « ${w} »` : 'rêve d’un objet', s: .55 }); }
+    else if (best >= 0) { const wf = wordFor(best), w = wf && wf.s > .25 ? wf.w : ''; B.dreamShapes.push({ p: best, w }); dreamDirty = true; regs.V = 1; cands.push({ src: 4, label: w ? `rêve d’une forme : « ${w} »` : 'rêve d’une forme', s: .55 }); }
   }
 }
 function dreamText() {
@@ -730,6 +815,7 @@ function tick() {
     if (act === 'dessiner') strokeTick();
     if (act === 'écouter' && dur === 25) reward(0, 'écouter', actF);
   }
+  if (grp && B.ticks - grp.tEnd > 25) finalizeGroup();
   if (visDirty && ++sinceVis > 5) { sinceVis = 0; visDirty = false; see(); }
   gwTick();
   for (const k in regs) regs[k] *= .93;
@@ -767,7 +853,7 @@ function drawAv(t) {   // Journey : un cercle de lumière. Couleur, respiration,
 const bars = (id, list) => { $(id).innerHTML = list.map(([k, n, d, c]) => `<div class="h"><span>${n}<small>${d}</small></span><div class="track"><span id="b-${k}" style="background:${c}"></span></div><output id="o-${k}"></output></div>`).join(''); };
 bars('#hs', HORM);
 bars('#needs', NEEDS.map(([k, n]) => [k, n, { faim: 'Lui donner à manger', sommeil: 'Elle dort quand c’est trop', compagnie: 'Lui parler, la câliner', reconfort: 'La câliner, rester calme', stimulation: 'Lui montrer du nouveau' }[k], '#ff6a3d']));
-const REG = [['V', 'Cortex visuel', 'voit le dessin'], ['TE', 'Cortex temporal', 'relie les mots et les formes'], ['CB', 'Cervelet', 'corrige ses gestes'], ['L', 'Cortex du langage', 'réservoir récurrent, prédit les touches'], ['MI', 'Système miroir', 'touche vue, geste fait'], ['MO', 'Cortex moteur', 'tape, dessine'], ['BG', 'Ganglions de la base', 'choisit quoi faire'], ['HC', 'Hippocampe', 'souvenirs, rejeu nocturne'], ['AMY', 'Amygdale', 'ce qui compte, la surprise'], ['HY', 'Hypothalamus', 'besoins, hormones'], ['GW', 'Espace de travail', 'la prise de conscience']];
+const REG = [['V', 'Cortex visuel', 'voit le dessin'], ['TE', 'Cortex temporal', 'relie les mots et les formes'], ['CB', 'Cervelet', 'corrige ses gestes'], ['PF', 'Cortex préfrontal', 'planifie un dessin en plusieurs traits'], ['L', 'Cortex du langage', 'réservoir récurrent, prédit les touches'], ['MI', 'Système miroir', 'touche vue, geste fait'], ['MO', 'Cortex moteur', 'tape, dessine'], ['BG', 'Ganglions de la base', 'choisit quoi faire'], ['HC', 'Hippocampe', 'souvenirs, rejeu nocturne'], ['AMY', 'Amygdale', 'ce qui compte, la surprise'], ['HY', 'Hypothalamus', 'besoins, hormones'], ['GW', 'Espace de travail', 'la prise de conscience']];
 bars('#regs', REG.map(([k, n, d]) => ['r' + k, n, d, '#1fa883']));
 const setBar = (k, v) => { const b = document.getElementById('b-' + k), o = document.getElementById('o-' + k); if (!b) return; b.style.width = clamp(v) * 100 + '%'; o.textContent = Math.round(clamp(v) * 100); };
 const pct = v => Math.round(v * 100) + ' %';
@@ -799,7 +885,7 @@ function side() {
   ];
   $('#ind').innerHTML = ind.map(([a, c, d]) => `<li><i class="${c}"></i><span>${a}<small>${d.replace(/[&<>]/g, '')}</small></span></li>`).join('');
   $('#dream').textContent = B.dream || 'Elle n’a pas encore dormi.';
-  if (dreamDirty) { dreamDirty = false; thumbs('#dreamShapes', B.dreamShapes.map(d => [d.p, d.w])); }
+  if (dreamDirty) { dreamDirty = false; thumbs('#dreamShapes', B.dreamShapes.map(d => [d.o !== undefined ? { o: d.o } : d.p, d.w])); }
   if (assocDirty && B.ticks % 20 < 3) {
     assocDirty = false; const L = [];
     for (let p = 0; p < NS; p++) {
@@ -808,7 +894,8 @@ function side() {
       const act = new Float32Array(NS); for (let q = 0; q < NS; q++) if (B.useS[q] && q !== p) act[q] = simF(B.PF.subarray(p * NF, p * NF + NF), q * NF);
       const g = wordForActs(act); if (g && g.s > .1) L.push([p, '≈ ' + g.w, g.s * .9]);
     }
-    L.sort((a, b) => b[2] - a[2]); thumbs('#assoc', L.slice(0, 10), 'Pas encore d’association. Dessine en écrivant ce que c’est.');
+    B.objs.forEach((o, i) => { const wf = wordForO(i); if (wf && wf.s > .15) L.push([{ o: i }, wf.w, wf.s + .01]); });
+    L.sort((a, b) => b[2] - a[2]); thumbs('#assoc', L.slice(0, 12), 'Pas encore d’association. Dessine en écrivant ce que c’est.');
   }
   const bb = bias(), cb = B.cb;
   $('#cbHint').textContent = `À la naissance, son geste dessine ${Math.round((1 - bb.s0) * 100)} % trop petit et penche de ${Math.round(Math.abs(bb.r0) * 57.3)}°. Chaque fois qu'elle imite un de tes traits, il compare et corrige.`;
@@ -823,8 +910,9 @@ function thumbs(sel, list, empty) {
   if (!list.length && empty) { el.innerHTML = `<span class="hint">${empty}</span>`; return; }
   for (const [p, w] of list) {
     const f = document.createElement('figure'), c = document.createElement('canvas'); c.width = c.height = 128; f.appendChild(c);
-    const g = c.getContext('2d'), pts = protoPts(p); g.strokeStyle = '#ff6a3d'; g.lineWidth = 6; g.lineCap = g.lineJoin = 'round'; g.beginPath();
-    pts.forEach(([x, y], i) => i ? g.lineTo(14 + x * 100, 14 + y * 100) : g.moveTo(14 + x * 100, 14 + y * 100)); g.stroke();
+    const g = c.getContext('2d'); g.strokeStyle = '#ff6a3d'; g.lineWidth = 6; g.lineCap = g.lineJoin = 'round';
+    const paths = typeof p === 'object' ? (B.objs[p.o] ? B.objs[p.o].parts.map(pt => pt.pts.map(([x, y]) => [.5 + (pt.x + x * pt.s) * .9, .5 + (pt.y + y * pt.s) * .9])) : []) : [protoPts(p)];
+    for (const pts of paths) { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(14 + x * 100, 14 + y * 100) : g.moveTo(14 + x * 100, 14 + y * 100)); g.stroke(); }
     if (w) { const b = document.createElement('b'); b.textContent = w; f.appendChild(b); }
     el.appendChild(f);
   }
@@ -835,7 +923,7 @@ const mirrorLevel = () => { let s = 0; for (let k = 0; k < K; k++) s += B.MI[k *
 const enc = (arr, sc) => { const q = new Int16Array(arr.length); for (let i = 0; i < arr.length; i++) q[i] = Math.max(-32767, Math.min(32767, Math.round(arr[i] * sc))); let s = ''; const u = new Uint8Array(q.buffer); for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
 const dec = (b, sc, n) => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); const q = new Int16Array(u.buffer), f = new Float32Array(n); for (let i = 0; i < n; i++) f[i] = q[i] / sc; return f; };
 function serialize() {
-  return { v: 2, seed: B.seed, born: B.born, ticks: B.ticks, awake: B.awake, nights: B.nights, H: B.H, Wout: enc(B.Wout, 2000), MI: enc(B.MI, 30000), NK: enc(B.NK, 30000), P: enc(B.P, 30000), SP: enc(B.SP, 2000), bg: B.bg, wA: B.wA, wE: B.wE, wE2: B.wE2, drawSkill: B.drawSkill, freq: Array.from(B.freq), st: B.st, eps: B.eps.slice(-80).map(e => ({ who: e.who, txt: e.txt.slice(0, 120), tag: +e.tag.toFixed(2), n: e.n.map(x => +x.toFixed(2)) })), journal: B.journal, chat: B.chat.slice(-40), dream: B.dream, words: [...userWords].slice(-300), PF: enc(B.PF, 10000), EX: B.EX, useS: Array.from(B.useS), savedAt: Date.now(), vocab: B.vocab, A: enc(B.A, 30000), cb: B.cb, dreamShapes: B.dreamShapes };
+  return { v: 2, seed: B.seed, born: B.born, ticks: B.ticks, awake: B.awake, nights: B.nights, H: B.H, Wout: enc(B.Wout, 2000), MI: enc(B.MI, 30000), NK: enc(B.NK, 30000), P: enc(B.P, 30000), SP: enc(B.SP, 2000), bg: B.bg, wA: B.wA, wE: B.wE, wE2: B.wE2, drawSkill: B.drawSkill, freq: Array.from(B.freq), st: B.st, eps: B.eps.slice(-80).map(e => ({ who: e.who, txt: e.txt.slice(0, 120), tag: +e.tag.toFixed(2), n: e.n.map(x => +x.toFixed(2)) })), journal: B.journal, chat: B.chat.slice(-40), dream: B.dream, words: [...userWords].slice(-300), PF: enc(B.PF, 10000), EX: B.EX, useS: Array.from(B.useS), savedAt: Date.now(), vocab: B.vocab, A: enc(B.A, 30000), cb: B.cb, dreamShapes: B.dreamShapes, objs: B.objs, AO: enc(B.AO, 30000) };
 }
 function restore(d) {
   if (!d || d.v !== 2) return;
@@ -850,6 +938,7 @@ function restore(d) {
     for (let p = 0; p < NS; p++) { if (!d.useS[p]) continue; const pts = rasterPath(PS, p); if (pts.length > 2) { B.PF.set(feat(pts), p * NF); B.EX[p] = normEx(pts); } }
   }
   if (d.useS) { B.useS = Float32Array.from(d.useS); B.vocab = d.vocab || []; B.A = dec(d.A, 30000, NS * NW); B.cb = d.cb; B.dreamShapes = d.dreamShapes || []; }
+  if (d.objs) { B.objs = d.objs; B.AO = dec(d.AO, 30000, NO * NW); }
   assocDirty = dreamDirty = true;
   $('#log').innerHTML = ''; for (const m of B.chat) { const el = document.createElement('div'); el.className = 'msg ' + m.who; el.textContent = m.txt; $('#log').appendChild(el); }
   $('#log').scrollTop = 1e9; drawJournal();
@@ -980,7 +1069,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__journey = () => ({ B, save, wordFor, shapeFor, geom, feat, seeShape, wordForActs, fastForward, needs: needs(), act, asleep, gw, typing, echo, userKey, sendUser: t => { inp.value = t; sendUser(); }, feed: () => $('#bFeed').click(), tick, mirrorLevel });
+window.__journey = () => ({ B, save, describe, objSim, wordForObj, objFor, finalizeGroup, wordFor, shapeFor, geom, feat, seeShape, wordForActs, fastForward, needs: needs(), act, asleep, gw, typing, echo, userKey, sendUser: t => { inp.value = t; sendUser(); }, feed: () => $('#bFeed').click(), tick, mirrorLevel });
 }
 </script>
 </body></html>
