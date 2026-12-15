@@ -203,6 +203,7 @@ function born(seed) {
   };
   note('Naissance');
   buildRes();
+  if (typeof resetTransient === 'function' && started) resetTransient();
 }
 let RW, RI, RIw, RIi, Rb, r = new Float32Array(NR);
 function buildRes() {   // le réservoir récurrent est reconstruit à l'identique à partir de sa graine
@@ -214,6 +215,15 @@ function buildRes() {   // le réservoir récurrent est reconstruit à l'identiq
     Rb[i] = (g() * 2 - 1) * .2;
   }
   r = new Float32Array(NR);
+}
+// l'état du moment (actions en cours, repères de temps) repart à zéro à chaque naissance, réinitialisation ou import :
+// sinon ses repères pointeraient vers l'horloge de l'instance précédente et elle attendrait « dans le futur »
+let started = false;
+function resetTransient() {
+  act = 'écouter'; actT = 0; actF = null; lastSaid = null; typing = null; stroke = null; echo = null; evoke = null; imagine = null; grp = null;
+  recentWords = []; recentShapes = []; cands = []; replayQ = []; prevNeed = null; gwPrevF = null; gw = { src: -1, label: '', s: 0 }; stream = [];
+  lastUserT = userMsgT = userDrewT = lastMotorT = -1e9; userKeysRecent = 0; drawingNow = false; asleep = false; emoT.fill(0);
+  for (const k in regs) regs[k] = 0;
 }
 const note = txt => { B.journal.unshift({ t: Date.now(), txt }); if (B.journal.length > 40) B.journal.pop(); drawJournal(); };
 const once = (key, txt) => { if (!B.journal.some(j => j.k === key)) { B.journal.unshift({ t: Date.now(), txt, k: key }); drawJournal(); } };
@@ -1060,6 +1070,7 @@ $('#dNo').onclick = () => $('#dlg').classList.remove('on');
 $('#dYes').onclick = () => { $('#dlg').classList.remove('on'); born((Math.random() * 2 ** 31) | 0); $('#log').innerHTML = ''; strokes.length = 0; stream = []; userWords = new Set(); asleep = false; typing = null; stroke = null; echo = null; canvasDirty = true; save(); };
 
 born((Math.random() * 2 ** 31) | 0);
+started = true;
 drawJournal();
 initMemory();
 let last = performance.now(), acc = 0, sideAcc = 0;
