@@ -114,6 +114,27 @@ details.pn:not([open])>summary{margin-bottom:0}
 <section class="pn"><h2>Associations mot ↔ forme</h2><div class="thumbs" id="assoc"></div></section>
 <section class="pn"><h2>Dernier rêve</h2><p id="dream">…</p><div class="thumbs" id="dreamShapes"></div></section>
 </div>
+<style>
+.tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px}
+.tabs button{min-height:30px;font-size:12px}.tabs button[aria-selected=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.mv{display:grid;gap:10px}.mv h3{font:500 11px var(--mono);color:var(--mute);margin:0 0 4px}
+.eps{list-style:none;margin:0;padding:0;display:grid;gap:3px;max-height:320px;overflow:auto;font-size:13px}
+.eps li{display:grid;grid-template-columns:4.2em minmax(0,1fr) 70px 2.6em;gap:8px;align-items:center}
+.eps li .w{font:11px var(--mono);color:var(--mute)}.eps li.fade{opacity:.45}.eps li .x{overflow-wrap:anywhere}.eps li.elle .x{color:var(--her);font-family:var(--mono)}
+.eps output{font:11px var(--mono);color:var(--mute);text-align:right}
+.chips{display:flex;flex-wrap:wrap;gap:4px}.chips span{font:12px var(--mono);padding:2px 7px;border:1px solid var(--line);border-radius:5px;background:var(--soft)}.chips small{color:var(--mute);margin-left:4px}
+.big{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:4px}
+.big div{font:12px var(--mono);border:1px solid var(--line);border-radius:5px;padding:3px 5px;display:flex;justify-content:space-between;gap:4px}
+.big div b{font-weight:500}.big div span{color:var(--her)}
+.samples{font-family:var(--mono);color:var(--her);display:grid;gap:2px;margin:0;padding:0;list-style:none}
+.hm{border-collapse:collapse;font:11px var(--mono);width:100%}.hm th{font-weight:500;color:var(--mute);text-align:left;padding:3px 6px}.hm td{padding:3px 6px;text-align:right;border:1px solid var(--line)}
+.scroll{overflow-x:auto}
+#memKb b{position:relative}
+</style>
+<section class="pn" id="memPanel"><div class="hd"><h2>Mémoire</h2><span class="hint" id="memSum"></span></div>
+<div class="tabs" role="tablist" id="memTabs"></div>
+<div class="mv" id="memView"></div>
+</section>
 </div>
 
 <div class="col right">
@@ -315,7 +336,7 @@ function sendUser() {
   userKey('⏎'); say('toi', txt);
   userMsgT = B.ticks; B.H.thermo = clamp(B.H.thermo + .18); B.H.rheo = Math.max(0, B.H.rheo - .05);
   for (const w of txt.toLowerCase().split(/[^\p{L}']+/u)) if (w.length >= 3) {
-    userWords.add(w);
+    userWords.add(w); B.wc = B.wc || {}; B.wc[w] = (B.wc[w] || 0) + 1;
     const i = vocabIdx(w); if (i < 0) continue;
     for (const sh of recentShapes) if (B.ticks - sh.t < 80) (sh.kind === 'obj' ? assocO : assoc)(sh.act, i);   // une forme ou un objet vu autour du mot
     recentWords.push({ i, t: B.ticks });
@@ -448,10 +469,11 @@ function normEx(pts) {   // un exemple mémorisé : la forme centrée, à taille
 function seeShape(pts, who) {   // renvoie la catégorie gagnante et l'activation de toutes : les représentations se chevauchent
   const f = feat(pts), act = new Float32Array(NS); let best = -1, bs = 0;
   for (let p = 0; p < NS; p++) { if (!B.useS[p]) continue; act[p] = simF(f, p * NF); if (act[p] > bs) { bs = act[p]; best = p; } }
-  if (bs < .6) {   // vraiment nouveau : une catégorie neuve plutôt que d'en déformer une ancienne
+  if (bs < .6 && who === 'toi') {   // vraiment nouveau, et venu de toi : une catégorie neuve plutôt que d'en déformer une ancienne (ses propres gribouillis n'en créent pas)
     let free = -1; for (let p = 0; p < NS; p++) if (!B.useS[p]) { free = p; break; }
     if (free >= 0) { B.PF.set(f, free * NF); B.EX[free] = normEx(pts); B.useS[free] = 1; act[free] = 1; assocDirty = true; regs.V = 1; cands.push({ src: 2, label: 'une forme jamais vue', s: .7 }); return { p: free, act, novel: true }; }
   }
+  if (best < 0) return { p: -1, act };
   const lr = (who === 'toi' ? .2 : .08) * (.3 + B.H.mnemo);
   for (let p = 0; p < NS; p++) { if (!act[p]) continue; const k = lr * (p === best ? 1 : .3 * act[p] * act[p]), o = p * NF; for (let i = 0; i < NF; i++) B.PF[o + i] += k * (f[i] - B.PF[o + i]); }
   if (who === 'toi' && bs > .8) B.EX[best] = normEx(pts);
@@ -589,7 +611,7 @@ function objFor(i) {
 /* ---------- hippocampe : épisodes marqués par l'émotion, rejoués la nuit ---------- */
 function episode(who, txt, base) {
   const tag = clamp(B.H.mnemo * (1 - .5 * B.H.rheo) + base);
-  B.eps.push({ who, txt, tag, n: needs() }); if (B.eps.length > 150) B.eps.shift();
+  B.eps.push({ who, txt, tag, n: needs(), t: Date.now() }); if (B.eps.length > 150) B.eps.shift(); memDirty = true;
   regs.HC = Math.max(regs.HC, tag);
 }
 
@@ -665,7 +687,7 @@ function finishTyping() {
     if (echo.evoked) { if (sim > .6) { B.st.named = (B.st.named || 0) + 1; once('nom:' + echo.evoked, `A nommé ton dessin : « ${txt} »`); } }
     else { B.st.imit = B.st.imit * .8 + sim * .2; if (sim > .7 && echo.s.length >= 3) once('imit1', `A imité ton message pour la première fois : « ${txt} »`); }
   }
-  for (const w of txt.split(/[^\p{L}']+/u)) if (w.length >= 3 && userWords.has(w)) once('mot:' + w, `A dit son premier mot venu de toi : « ${w} »`);
+  for (const w of txt.split(/[^\p{L}']+/u)) if (w.length >= 3 && userWords.has(w)) { once('mot:' + w, `A dit son premier mot venu de toi : « ${w} »`); B.sw = B.sw || {}; B.sw[w] = (B.sw[w] || 0) + 1; }
   echo = null;
   reward(rw, 'parler', actF);
   lastSaid = { t: B.ticks, act: 'parler', f: actF, keys: t.keys, need: t.need };
@@ -724,7 +746,7 @@ function strokeTick() {
   if (stroke.k + 1 < stroke.plans.length) {   // partie suivante du plan
     stroke.k++; stroke.plan = stroke.plans[stroke.k]; stroke.i = 0; stroke.s = { who: 'elle', pts: [] }; strokes.push(stroke.s); stroke.pause = 2; regs.PF = 1; return;
   }
-  const m = stroke.meta, mine = stroke.done.filter(p => p.length > 2).map(pts => ({ pts, p: seeShape(pts, 'elle').p }));
+  const m = stroke.meta, mine = stroke.done.filter(p => p.length > 2).map(pts => ({ pts, p: seeShape(pts, 'elle').p })).filter(x => x.p >= 0);
   let rw = 0;
   if (m.imit) {
     const target = m.imit.strokes.flat(), made = stroke.done.flat();
@@ -755,6 +777,10 @@ function sleep() {
   const keep = B.eps.filter(e => e.tag >= .25); B.st.forgot += B.eps.length - keep.length;
   replayQ = keep.sort((a, b) => b.tag - a.tag); B.eps = [];
   B.dreamShapes = []; dreamDirty = true;
+  // élagage nocturne : une forme vue une ou deux fois, sans mot, absente de tout objet, libère sa place
+  const inObj = new Set(B.objs.flatMap(o => o.parts.map(pt => pt.p))); let freed = 0;
+  for (let p = 0; p < NS; p++) { if (!B.useS[p] || B.useS[p] > 2 || inObj.has(p)) continue; let m = 0; for (let i = 0; i < NW; i++) m = Math.max(m, B.A[p * NW + i]); if (m < .05) { B.useS[p] = 0; B.EX[p] = null; freed++; } }
+  if (freed) { assocDirty = memDirty = true; }
   sys('endormie'); if (B.nights === 1) once('nuit', 'Première nuit de sommeil');
 }
 function sleepTick() {
@@ -907,6 +933,7 @@ function side() {
   ];
   $('#ind').innerHTML = ind.map(([a, c, d]) => `<li><i class="${c}"></i><span>${a}<small>${d.replace(/[&<>]/g, '')}</small></span></li>`).join('');
   $('#dream').textContent = B.dream || '…';
+  renderMemory();
   if (dreamDirty) { dreamDirty = false; thumbs('#dreamShapes', B.dreamShapes.map(d => [d.o !== undefined ? { o: d.o } : d.p, d.w])); }
   if (assocDirty && B.ticks % 20 < 3) {
     assocDirty = false; const L = [];
@@ -939,13 +966,60 @@ function thumbs(sel, list, empty) {
     el.appendChild(f);
   }
 }
+/* ---------- visualisation de sa mémoire ---------- */
+const INNATE_BG = [[.3, .8, 0, 0, 0, 0, .3, 0, .3, 0, 0, 0, 0, 0], [-1, 0, .7, 0, 0, .3, 0, 0, 0, .4, .9, .3, .3, 0], [-.7, 0, 0, .9, .3, 0, 0, 0, 0, 0, 0, 0, 0, .3], [-.2, 0, 0, 0, 0, 0, 0, .8, 0, 0, 0, 0, 0, 0]];
+const FEAT = ['biais', 'tu tapes', 'ton message', 'ton dessin', 'curiosité', 'lien', 'stress', 'ennui', 'sommeil', 'imitation', 'besoin pressant', 'faim', 'compagnie', 'stimulation'];
+const MEMTABS = [['souvenirs', 'Souvenirs'], ['langage', 'Langage'], ['formes', 'Formes'], ['miroir', 'Miroir'], ['besoins', 'Besoins'], ['habitudes', 'Habitudes']];
+let memTab = 'souvenirs', memDirty = true, memT = 0, samples = [];
+const escH = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+$('#memTabs').innerHTML = MEMTABS.map(([k, l]) => `<button role="tab" data-t="${k}" aria-selected="${k === memTab}">${l}</button>`).join('');
+$('#memTabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; memTab = b.dataset.t; for (const x of $('#memTabs').children) x.setAttribute('aria-selected', x === b); memDirty = true; renderMemory(); });
+function lmProbe(k) {   // ce que son cortex du langage attend juste après une lettre entendue seule
+  const keep = r; r = new Float32Array(NR); resStep(k, 'toi'); const p = Array.from(lmPredict()); r = keep;
+  return p.map((v, i) => [i, v]).sort((a, b) => b[1] - a[1]).slice(0, 3);
+}
+function sample() { const keep = r; r = new Float32Array(NR); let out = ''; for (let i = 0; i < 30; i++) { const p = lmPredict(); let u = Math.random(), k = 0; while (k < K - 1 && (u -= p[k]) > 0) k++; if (KEYS[k] === '⏎') break; out += KEYS[k]; resStep(k, 'elle'); } r = keep; return out.trim() || '…'; }
+function renderMemory() {
+  if (!memDirty && performance.now() - memT < 3000) return;
+  memDirty = false; memT = performance.now();
+  const V = $('#memView'), st = B.st;
+  $('#memSum').textContent = `${B.eps.length} épisodes · ${B.vocab.length} mots · ${B.useS.filter(x => x).length} formes · ${B.objs.length} objets`;
+  if (memTab === 'souvenirs') {
+    const list = B.eps.slice().reverse();
+    V.innerHTML = `<p class="hint">Hippocampe : épisodes de la journée, rejoués la nuit du plus marquant au moins marquant. Force sous 0,25 : oublié au prochain sommeil. Oubliés depuis la naissance : ${st.forgot}.${replayQ.length ? ` En cours de rejeu : ${replayQ.length}.` : ''}</p>
+      <ul class="eps">${list.length ? list.map(e => `<li class="${e.who}${e.tag < .25 ? ' fade' : ''}"><span class="w">${e.t ? new Date(e.t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '·'}</span><span class="x">${e.txt ? escH(e.txt) : e.who === 'dessin' ? '[dessin]' : '[moment vécu]'}</span><div class="track"><span style="width:${Math.round(e.tag * 100)}%;background:${e.tag < .25 ? 'var(--mute)' : 'var(--acc)'}"></span></div><output>${e.tag.toFixed(2)}</output></li>`).join('') : '<li class="hint">vide : elle a tout rejoué en dormant</li>'}</ul>`;
+  } else if (memTab === 'langage') {
+    const wc = Object.entries(B.wc || {}).sort((a, b) => b[1] - a[1]).slice(0, 40), sw = Object.entries(B.sw || {}).sort((a, b) => b[1] - a[1]).slice(0, 30);
+    const letters = [...'abcdefghijklmnopqrstuvwxyz'].map(c => [c, lmProbe(KI.get(c))]);
+    if (!samples.length) samples = [sample(), sample(), sample()];
+    V.innerHTML = `<div><h3>mots entendus</h3><div class="chips">${wc.length ? wc.map(([w, n]) => `<span>${escH(w)}<small>${n}</small></span>`).join('') : '<span>aucun</span>'}</div></div>
+      <div><h3>mots qu'elle a dits elle-même</h3><div class="chips">${sw.length ? sw.map(([w, n]) => `<span style="color:var(--her)">${escH(w)}<small>${n}</small></span>`).join('') : '<span>aucun</span>'}</div></div>
+      <div><h3>après chaque lettre, ce qu'elle attend · prédiction juste ${pct(st.accE)} (hasard ${pct(st.chE)})</h3><div class="big">${letters.map(([c, t]) => `<div title="${t.map(([k, v]) => (KEYS[k] === ' ' ? 'espace' : KEYS[k]) + ' ' + Math.round(v * 100) + ' %').join(', ')}"><b>${c}</b><span>${t.slice(0, 2).map(([k]) => KEYS[k] === ' ' ? '␣' : KEYS[k] === '⏎' ? '⏎' : KEYS[k]).join(' ')}</span></div>`).join('')}</div></div>
+      <div><div class="hd" style="margin-bottom:4px"><h3 style="margin:0">ce qu'elle pourrait dire</h3><button id="bSample" style="min-height:26px;font-size:12px">Échantillonner</button></div><ul class="samples">${samples.map(x => `<li>${escH(x)}</li>`).join('')}</ul></div>`;
+    $('#bSample').onclick = () => { samples = [sample(), sample(), sample()]; memDirty = true; renderMemory(); };
+  } else if (memTab === 'formes') {
+    const sh = []; for (let p = 0; p < NS; p++) if (B.useS[p]) { const wf = wordFor(p); sh.push([p, (wf && wf.s > .15 ? wf.w : '·') + ' ×' + Math.round(B.useS[p])]); }
+    const ob = B.objs.map((o, i) => { const wf = wordForO(i); return [{ o: i }, (wf && wf.s > .15 ? wf.w : '·') + ' ×' + o.use]; });
+    V.innerHTML = `<p class="hint">Voie ventrale : une catégorie par forme distincte, nommée si un mot y est lié. Objets : dessins en plusieurs traits.</p><div><h3>formes (${sh.length}/${NS})</h3><div class="thumbs" id="mvS"></div></div><div><h3>objets (${ob.length}/${NO})</h3><div class="thumbs" id="mvO"></div></div>`;
+    thumbs('#mvS', sh, 'aucune'); thumbs('#mvO', ob, 'aucun');
+  } else if (memTab === 'miroir') {
+    const kb = ROWS.map(row => `<div>${[...row].map(k => { const v = B.MI[KI.get(k) * K + KI.get(k)]; return `<b style="background:color-mix(in srgb,var(--her) ${Math.round(v * 100)}%,var(--soft))" title="${k} : ${Math.round(v * 100)} %">${k}</b>`; }).join('')}</div>`).join('');
+    V.innerHTML = `<p class="hint">Système miroir : pour chaque touche, à quel point voir la touche déclenche le geste qui la produit. Appris en se voyant taper. Maîtrisées : ${pct(mirrorLevel())}.</p><div class="kb" id="memKb">${kb}</div>`;
+  } else if (memTab === 'besoins') {
+    V.innerHTML = `<p class="hint">Ce qu'elle a appris à « dire » pour chaque besoin : les touches de ses cris qui ont été suivies d'un soulagement.</p><table class="hm"><tr><th>besoin</th><th>son cri appris</th><th style="text-align:right">force</th></tr>${NEEDS.map(([k, l], j) => { const top = Array.from({ length: K }, (_, q) => [q, B.NK[j * K + q]]).sort((a, b) => b[1] - a[1]).filter(x => x[1] > .01).slice(0, 6); return `<tr><th>${l}</th><td style="text-align:left;color:var(--her)">${top.length ? escH(top.map(([q]) => KEYS[q] === ' ' ? '␣' : KEYS[q]).join('')) : '·'}</td><td>${top.length ? top[0][1].toFixed(2) : '0'}</td></tr>`; }).join('')}</table>`;
+  } else if (memTab === 'habitudes') {
+    const col = v => v > 0 ? `color-mix(in srgb,var(--her) ${Math.min(100, Math.round(v * 60))}%,transparent)` : `color-mix(in srgb,#4f7bd8 ${Math.min(100, Math.round(-v * 60))}%,transparent)`;
+    V.innerHTML = `<p class="hint">Ganglions de la base : poids appris par action. Entre parenthèses, l'écart avec ses penchants de naissance, creusé par la dopamine.</p><div class="scroll"><table class="hm"><tr><th></th>${ACTS.map(a => `<th style="text-align:right">${a}</th>`).join('')}</tr>${FEAT.map((f, i) => `<tr><th>${f}</th>${ACTS.map((a, ai) => { const v = B.bg[ai][i], d = v - INNATE_BG[ai][i]; return `<td style="background:${col(v)}">${v.toFixed(2)}${Math.abs(d) > .02 ? ` <small style="color:var(--mute)">(${d > 0 ? '+' : ''}${d.toFixed(2)})</small>` : ''}</td>`; }).join('')}</tr>`).join('')}</table></div>`;
+  }
+}
+
 const mirrorLevel = () => { let s = 0; for (let k = 0; k < K; k++) s += B.MI[k * K + k] > .5 ? 1 : 0; return s / K; };
 
 /* ---------- mémoire durable ---------- */
 const enc = (arr, sc) => { const q = new Int16Array(arr.length); for (let i = 0; i < arr.length; i++) q[i] = Math.max(-32767, Math.min(32767, Math.round(arr[i] * sc))); let s = ''; const u = new Uint8Array(q.buffer); for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
 const dec = (b, sc, n) => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); const q = new Int16Array(u.buffer), f = new Float32Array(n); for (let i = 0; i < n; i++) f[i] = q[i] / sc; return f; };
 function serialize() {
-  return { v: 2, seed: B.seed, born: B.born, ticks: B.ticks, awake: B.awake, nights: B.nights, H: B.H, Wout: enc(B.Wout, 2000), MI: enc(B.MI, 30000), NK: enc(B.NK, 30000), P: enc(B.P, 30000), SP: enc(B.SP, 2000), bg: B.bg, wA: B.wA, wE: B.wE, wE2: B.wE2, drawSkill: B.drawSkill, freq: Array.from(B.freq), st: B.st, eps: B.eps.slice(-80).map(e => ({ who: e.who, txt: e.txt.slice(0, 120), tag: +e.tag.toFixed(2), n: e.n.map(x => +x.toFixed(2)) })), journal: B.journal, chat: B.chat.slice(-40), dream: B.dream, words: [...userWords].slice(-300), PF: enc(B.PF, 10000), EX: B.EX, useS: Array.from(B.useS), savedAt: Date.now(), vocab: B.vocab, A: enc(B.A, 30000), cb: B.cb, dreamShapes: B.dreamShapes, objs: B.objs, AO: enc(B.AO, 30000) };
+  return { v: 2, seed: B.seed, born: B.born, ticks: B.ticks, awake: B.awake, nights: B.nights, H: B.H, Wout: enc(B.Wout, 2000), MI: enc(B.MI, 30000), NK: enc(B.NK, 30000), P: enc(B.P, 30000), SP: enc(B.SP, 2000), bg: B.bg, wA: B.wA, wE: B.wE, wE2: B.wE2, drawSkill: B.drawSkill, freq: Array.from(B.freq), st: B.st, eps: B.eps.slice(-80).map(e => ({ who: e.who, txt: e.txt.slice(0, 120), tag: +e.tag.toFixed(2), n: e.n.map(x => +x.toFixed(2)), t: e.t })), wc: B.wc || {}, sw: B.sw || {}, journal: B.journal, chat: B.chat.slice(-40), dream: B.dream, words: [...userWords].slice(-300), PF: enc(B.PF, 10000), EX: B.EX, useS: Array.from(B.useS), savedAt: Date.now(), vocab: B.vocab, A: enc(B.A, 30000), cb: B.cb, dreamShapes: B.dreamShapes, objs: B.objs, AO: enc(B.AO, 30000) };
 }
 function restore(d) {
   if (!d || d.v !== 2) return;
@@ -961,6 +1035,7 @@ function restore(d) {
   }
   if (d.useS) { B.useS = Float32Array.from(d.useS); B.vocab = d.vocab || []; B.A = dec(d.A, 30000, NS * NW); B.cb = d.cb; B.dreamShapes = d.dreamShapes || []; }
   if (d.objs) { B.objs = d.objs; B.AO = dec(d.AO, 30000, NO * NW); }
+  B.wc = d.wc || {}; B.sw = d.sw || {}; memDirty = true;
   assocDirty = dreamDirty = true;
   $('#log').innerHTML = ''; for (const m of B.chat) { const el = document.createElement('div'); el.className = 'msg ' + m.who; el.textContent = m.txt; $('#log').appendChild(el); }
   $('#log').scrollTop = 1e9; drawJournal();
