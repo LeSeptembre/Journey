@@ -6,8 +6,11 @@ const path = require('path');
 const fs = require('fs');
 const { execFile } = require('child_process');
 
-if (!app.requestSingleInstanceLock()) app.quit();
 app.setName('Journey');
+// Une seule Journey à la fois : si elle tourne déjà (cachée dans la barre des tâches), cette copie s'arrête
+// tout de suite et la première rouvre sa fenêtre (événement second-instance).
+const seule = app.requestSingleInstanceLock();
+if (!seule) app.exit(0);
 
 const DIR = app.getPath('userData');
 const MEM = path.join(DIR, 'memoire.json');
@@ -85,6 +88,6 @@ function update() {
 async function quit() { quitting = true; await saveNow(); setTimeout(() => app.exit(0), 600); }
 
 app.on('second-instance', show);
-app.whenReady().then(() => { createWindow(); buildTray(); });
+if (seule) app.whenReady().then(() => { createWindow(); buildTray(); });
 app.on('before-quit', () => { quitting = true; });
 app.on('window-all-closed', e => e.preventDefault());
