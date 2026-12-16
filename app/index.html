@@ -225,6 +225,7 @@ function born(seed) {
     dreamShapes: [],
     objs: [], AO: new Float32Array(NO * NW),            // objets : parties et relations, et les mots qui vont avec un objet entier
     AT: new Float32Array(NW),                           // toi, comme quelqu'un : les mots qui vont avec ta présence auprès d'elle
+    AN: new Float32Array(NEEDS.length * NW),            // pour chaque besoin, les mots entendus juste avant qu'il soit soulagé
     st: { heard: 0, said: 0, hits: 0, lmN: 0, accE: 0, chE: 0, agE: .5, spE: 0, spBase: 0, confC: .5, confW: .5, ign: 0, body: 0, rewards: 0, forgot: 0, imit: 0, mergedS: 0, mergedO: 0, recycled: 0, faded: 0 },
     pl: newPlay(seed),                                  // zone de jeu : jouets, son corps, ce qu'elle sait d'eux
     eps: [], journal: [], chat: [], dream: ''
@@ -282,7 +283,7 @@ const once = (key, txt) => { if (!B.journal.some(j => j.k === key)) { B.journal.
 /* ---------- état du moment (pas sauvegardé) ---------- */
 let speed = 1, asleep = false, act = 'écouter', actT = 0, actF = null, lastSaid = null;
 let typing = null, stroke = null, echo = null, gw = { src: -1, label: '', s: 0 }, gwPrevF = null, stream = [];
-let socialT = -1e9, prevUserT = -1e9, arriveT = -1e9, userPlayT = -1e9, pplan = null, uHeld = null, toySeenT = [], lastTickWall = 0;
+let reliefT = [-1e9, -1e9, -1e9, -1e9, -1e9], socialT = -1e9, prevUserT = -1e9, arriveT = -1e9, userPlayT = -1e9, pplan = null, uHeld = null, toySeenT = [], lastTickWall = 0;
 let lastUserT = -1e9, userKeysRecent = 0, userDrewT = -1e9, userMsgT = -1e9, lastMotorKey = -1, lastMotorT = -1e9, drawingNow = false;
 let surpE = 4, visNov = 0, regs = { V: 0, TE: 0, L: 0, MI: 0, MO: 0, CB: 0, PF: 0, BG: 0, HC: 0, AMY: 0, HY: 0, GW: 0 }, cands = [], replayQ = [], userWords = new Set();
 let grp = null, dreamDirty = true, recentWords = [], recentShapes = [], evoke = null, imagine = null, assocDirty = true;
@@ -397,7 +398,7 @@ function sys(txt) { const el = document.createElement('div'); el.className = 'ms
 $('#bFeed').onclick = () => {
   const before = B.H.phago; B.H.phago = Math.max(0, B.H.phago - .55);
   if (before < .15) B.H.rheo = clamp(B.H.rheo + .15);   // trop nourrie
-  B.H.thermo = clamp(B.H.thermo + .05); lastUserT = B.ticks; social(); careMoment(); sys('repas');
+  B.H.thermo = clamp(B.H.thermo + .05); lastUserT = B.ticks; social(); careMoment(false); sys('repas');
 };
 function hug(amount) {
   B.H.thermo = clamp(B.H.thermo + amount); B.H.rheo = Math.max(0, B.H.rheo - amount * 1.2); lastUserT = B.ticks; hugT = B.ticks;
@@ -538,7 +539,7 @@ function rasterPath(PS, p) {   // pour relire une mémoire de l'ancienne vision
 function vocabIdx(w) {
   let i = B.vocab.indexOf(w);
   if (i < 0 && B.vocab.length < NW) { B.vocab.push(w); i = B.vocab.length - 1; }
-  else if (i < 0) { i = victimWord(); if (i >= 0) { B.vocab[i] = w; for (let p = 0; p < NS; p++) B.A[p * NW + i] = 0; for (let o = 0; o < NO; o++) B.AO[o * NW + i] = 0; B.AT[i] = 0; B.st.recycled++; } }   // plein : le mot le moins vivant est remplacé
+  else if (i < 0) { i = victimWord(); if (i >= 0) { B.vocab[i] = w; for (let p = 0; p < NS; p++) B.A[p * NW + i] = 0; for (let o = 0; o < NO; o++) B.AO[o * NW + i] = 0; B.AT[i] = 0; for (let j = 0; j < NEEDS.length; j++) B.AN[j * NW + i] = 0; B.st.recycled++; } }   // plein : le mot le moins vivant est remplacé
   if (i >= 0) B.seenW[i] = B.ticks;
   return i;
 }
@@ -564,10 +565,17 @@ function assocToi(i, w) {
   regs.TE = 1; memDirty = true;
 }
 function wordForToi() { let b = -1, bv = 0; for (let i = 0; i < B.vocab.length; i++) if (B.AT[i] > bv) { bv = B.AT[i]; b = i; } return b < 0 ? null : { w: B.vocab[b], s: bv }; }
-function careMoment() {   // un moment où tu t'occupes d'elle : les mots dits juste avant comptent aussi
+function careMoment(before = true) {   // un moment où tu t'occupes d'elle : les mots dits juste avant comptent aussi (sauf au repas, où ils parlent de la faim)
   socialT = B.ticks;
-  for (const w of recentWords) { const k = near8(B.ticks - w.t); if (k) assocToi(w.i, k); }
+  if (before) for (const w of recentWords) { const k = near8(B.ticks - w.t); if (k) assocToi(w.i, k); }
 }
+// un besoin soulagé : le mot entendu juste avant devient le mot de ce besoin (ce qu'on dit pour l'obtenir)
+function assocNeed(j, i, w) {
+  const lr = Math.min(1, .3 * (.3 + B.H.mnemo) * (1 + .8 * regs.AMY) * w), o = j * NW;
+  B.AN[o + i] += lr * (1 - B.AN[o + i]); for (let v = 0; v < B.vocab.length; v++) if (v !== i && B.AN[o + v]) B.AN[o + v] *= 1 - .6 * lr;
+  regs.TE = 1; memDirty = true;
+}
+function wordForNeed(j) { let b = -1, bv = 0; for (let i = 0; i < B.vocab.length; i++) if (B.AN[j * NW + i] > bv) { bv = B.AN[j * NW + i]; b = i; } return b < 0 ? null : { w: B.vocab[b], s: bv }; }
 function arrival() {   // tu reviens après une absence : te reconnaît-elle ?
   arriveT = B.ticks; careMoment(); if (asleep) return;
   const wt = wordForToi();
@@ -802,6 +810,11 @@ function reward(rw, a, f) {   // erreur de prédiction de la récompense : renfo
 function startTyping() {
   typing = { txt: '', keys: [], next: 2, need: needs(), el: null };
   if (!echo && evoke && B.ticks - evoke.t < 120) { echo = { s: [...evoke.w].map(norm).filter(c => c !== null), ptr: 0, evoked: evoke.w, toi: evoke.toi, str: clamp(evoke.s * 3.5, .3, 1) }; evoke = null; }
+  if (!echo) {   // un besoin pressant fait revenir le mot qui a déjà marché pour lui
+    const n = needs(); let dn = 0; for (let j = 1; j < n.length; j++) if (n[j] > n[dn]) dn = j;
+    const wn = n[dn] > .55 ? wordForNeed(dn) : null;
+    if (wn && wn.s > .3 && Math.random() < wn.s) { echo = { s: [...wn.w].map(norm).filter(c => c !== null), ptr: 0, evoked: wn.w, need: dn, str: clamp(wn.s * 3.5, .3, 1) }; cands.push({ src: 5, label: `${NEEDS[dn][1].toLowerCase()} : « ${wn.w} »`, s: .7 }); }
+  }
 }
 function typeTick() {
   if (!typing) return;
@@ -843,7 +856,8 @@ function finishTyping() {
   let rw = 0;
   if (echo && echo.s.length) {
     const sim = dice(echo.s.join(''), txt); rw += sim;
-    if (echo.toi) { if (sim > .6) { B.st.calledToi = (B.st.calledToi || 0) + 1; once('toi:' + echo.evoked, `T’a appelée « ${txt} » en te voyant revenir`); } }
+    if (echo.need !== undefined) { if (sim > .6) { B.st.asked = (B.st.asked || 0) + 1; once('demande' + echo.need, `A demandé « ${txt} » pour ${NEED_FEEL[NEEDS[echo.need][0]]}`); } }
+    else if (echo.toi) { if (sim > .6) { B.st.calledToi = (B.st.calledToi || 0) + 1; once('toi:' + echo.evoked, `T’a appelée « ${txt} » en te voyant revenir`); } }
     else if (echo.evoked) { if (sim > .6) { B.st.named = (B.st.named || 0) + 1; once('nom:' + echo.evoked, `A nommé ton dessin : « ${txt} »`); } }
     else { B.st.imit = B.st.imit * .8 + sim * .2; if (sim > .7 && echo.s.length >= 3) once('imit1', `A imité ton message pour la première fois : « ${txt} »`); }
   }
@@ -865,6 +879,7 @@ function needRelief(n0, n1) {
   let gain = 0;
   for (let j = 0; j < n0.length; j++) {
     const d = n0[j] - n1[j]; if (d <= .02) continue; gain += d;
+    if (d > .1 && B.ticks - reliefT[j] > 50) { reliefT[j] = B.ticks; for (const w of recentWords) { const k = near8(B.ticks - w.t); if (k) assocNeed(j, w.i, k); } }
     if (lastSaid && B.ticks - lastSaid.t < 200 && lastSaid.need[j] > .4) {
       for (const k of lastSaid.keys) B.NK[j * K + k] = clamp(B.NK[j * K + k] + .6 * d / lastSaid.keys.length * (1 + Math.max(0, B.H.da)));
       if (d > .1 && lastSaid.keys.length) once('besoin' + j, `A appris qu’on lui répond quand elle dit « ${lastSaid.keys.map(k => KEYS[k]).join('')} » pour ${NEED_FEEL[NEEDS[j][0]]}`);
@@ -1496,7 +1511,7 @@ function renderMemory() {
     const kb = ROWS.map(row => `<div>${[...row].map(k => { const v = B.MI[KI.get(k) * K + KI.get(k)]; return `<b style="background:color-mix(in srgb,var(--her) ${Math.round(v * 100)}%,var(--soft))" title="${k} : ${Math.round(v * 100)} %">${k}</b>`; }).join('')}</div>`).join('');
     V.innerHTML = `<p class="hint">Système miroir : pour chaque touche, à quel point voir la touche déclenche le geste qui la produit. Appris en se voyant taper. Maîtrisées : ${pct(mirrorLevel())}.</p><div class="kb" id="memKb">${kb}</div>`;
   } else if (memTab === 'besoins') {
-    V.innerHTML = `<p class="hint">Ce qu'elle a appris à « dire » pour chaque besoin : les touches de ses cris qui ont été suivies d'un soulagement.</p><table class="hm"><tr><th>besoin</th><th>son cri appris</th><th style="text-align:right">force</th></tr>${NEEDS.map(([k, l], j) => { const top = Array.from({ length: K }, (_, q) => [q, B.NK[j * K + q]]).sort((a, b) => b[1] - a[1]).filter(x => x[1] > .01).slice(0, 6); return `<tr><th>${l}</th><td style="text-align:left;color:var(--her)">${top.length ? escH(top.map(([q]) => KEYS[q] === ' ' ? '␣' : KEYS[q]).join('')) : '·'}</td><td>${top.length ? top[0][1].toFixed(2) : '0'}</td></tr>`; }).join('')}</table>`;
+    V.innerHTML = `<p class="hint">Ce qu'elle a appris à « dire » pour chaque besoin : les touches de ses cris qui ont été suivies d'un soulagement, et le mot entendu juste avant (ce mot lui revient quand le besoin presse).</p><table class="hm"><tr><th>besoin</th><th>son cri appris</th><th style="text-align:right">force</th><th>son mot</th></tr>${NEEDS.map(([k, l], j) => { const top = Array.from({ length: K }, (_, q) => [q, B.NK[j * K + q]]).sort((a, b) => b[1] - a[1]).filter(x => x[1] > .01).slice(0, 6); return `<tr><th>${l}</th><td style="text-align:left;color:var(--her)">${top.length ? escH(top.map(([q]) => KEYS[q] === ' ' ? '␣' : KEYS[q]).join('')) : '·'}</td><td>${top.length ? top[0][1].toFixed(2) : '0'}</td><td style="text-align:left;color:var(--her)">${(() => { const wn = wordForNeed(j); return wn && wn.s > .1 ? '« ' + escH(wn.w) + ' » ' + wn.s.toFixed(2) : '·'; })()}</td></tr>`; }).join('')}</table>`;
   } else if (memTab === 'jeu') {
     const P = B.pl, f2 = v => v.toFixed(2), okC = c => c && (c.o ?? c.p) >= 0;
     V.innerHTML = `<p class="hint">Ce qu'elle a appris des jouets en les touchant et en te regardant jouer. « Roule » : part de sa vitesse qu'elle s'attend à voir le jouet garder une demi-seconde après une poussée. « Rebond » : part de la vitesse qu'elle attend après une chute (valeur réelle entre parenthèses). Surprise : son erreur récente.</p>
@@ -1515,7 +1530,7 @@ const mirrorLevel = () => { let s = 0; for (let k = 0; k < K; k++) s += B.MI[k *
 const enc = (arr, sc) => { const q = new Int16Array(arr.length); for (let i = 0; i < arr.length; i++) q[i] = Math.max(-32767, Math.min(32767, Math.round(arr[i] * sc))); let s = ''; const u = new Uint8Array(q.buffer); for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
 const dec = (b, sc, n) => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); const q = new Int16Array(u.buffer), f = new Float32Array(n); for (let i = 0; i < n; i++) f[i] = q[i] / sc; return f; };
 function serialize() {
-  return { v: 2, fv: 3, nr: NR, dims: [NS, NO, NW], lmHist: B.lmHist, lmGrowN: B.lmGrowN, seed: B.seed, name: B.name, born: B.born, ticks: B.ticks, awake: B.awake, nights: B.nights, H: B.H, Wout: enc(B.Wout, 2000), MI: enc(B.MI, 30000), NK: enc(B.NK, 30000), P: enc(B.P, 30000), SP: enc(B.SP, 2000), bg: B.bg, wA: B.wA, wE: B.wE, wE2: B.wE2, drawSkill: B.drawSkill, freq: Array.from(B.freq), st: B.st, eps: B.eps.slice(-80).map(e => ({ who: e.who, txt: e.txt.slice(0, 120), tag: +e.tag.toFixed(2), n: e.n.map(x => +x.toFixed(2)), t: e.t, toy: e.toy })), wc: B.wc || {}, sw: B.sw || {}, journal: B.journal, chat: B.chat.slice(-40), dream: B.dream, words: [...userWords].slice(-300), PF: enc(B.PF, 10000), EX: B.EX, useS: Array.from(B.useS), seenS: B.seenS, seenO: B.seenO, seenW: B.seenW, lastCons: B.lastCons, savedAt: Date.now(), vocab: B.vocab, A: enc(B.A, 30000), cb: B.cb, dreamShapes: B.dreamShapes, objs: B.objs, AO: enc(B.AO, 30000), AT: enc(B.AT, 30000), pl: B.pl };
+  return { v: 2, fv: 3, nr: NR, dims: [NS, NO, NW], lmHist: B.lmHist, lmGrowN: B.lmGrowN, seed: B.seed, name: B.name, born: B.born, ticks: B.ticks, awake: B.awake, nights: B.nights, H: B.H, Wout: enc(B.Wout, 2000), MI: enc(B.MI, 30000), NK: enc(B.NK, 30000), P: enc(B.P, 30000), SP: enc(B.SP, 2000), bg: B.bg, wA: B.wA, wE: B.wE, wE2: B.wE2, drawSkill: B.drawSkill, freq: Array.from(B.freq), st: B.st, eps: B.eps.slice(-80).map(e => ({ who: e.who, txt: e.txt.slice(0, 120), tag: +e.tag.toFixed(2), n: e.n.map(x => +x.toFixed(2)), t: e.t, toy: e.toy })), wc: B.wc || {}, sw: B.sw || {}, journal: B.journal, chat: B.chat.slice(-40), dream: B.dream, words: [...userWords].slice(-300), PF: enc(B.PF, 10000), EX: B.EX, useS: Array.from(B.useS), seenS: B.seenS, seenO: B.seenO, seenW: B.seenW, lastCons: B.lastCons, savedAt: Date.now(), vocab: B.vocab, A: enc(B.A, 30000), cb: B.cb, dreamShapes: B.dreamShapes, objs: B.objs, AO: enc(B.AO, 30000), AT: enc(B.AT, 30000), AN: enc(B.AN, 30000), pl: B.pl };
 }
 function restore(d) {
   if (!d || d.v !== 2) return;
@@ -1537,6 +1552,7 @@ function restore(d) {
   if (d.useS) { B.useS = Float32Array.from(pad(d.useS, NS, 0)); B.vocab = d.vocab || []; B.A = grid(d.A, 30000, oS, oW, NS, NW); B.cb = d.cb; B.dreamShapes = d.dreamShapes || []; }
   if (d.objs) { B.objs = d.objs; B.AO = grid(d.AO, 30000, oO, oW, NO, NW); }
   B.AT = d.AT ? grid(d.AT, 30000, 1, oW, 1, NW) : new Float32Array(NW);
+  B.AN = d.AN ? grid(d.AN, 30000, NEEDS.length, oW, NEEDS.length, NW) : new Float32Array(NEEDS.length * NW);
   B.bg = d.bg.map((w, i) => w.length < FEAT.length ? [...w, ...INNATE_BG[i].slice(w.length)] : w); while (B.bg.length < ACTS.length) B.bg.push(INNATE_BG[B.bg.length].slice());   // anciennes mémoires : l'envie de jouer arrive avec ses penchants de naissance
   B.pl = d.pl || newPlay(B.seed); B.pl.hold = -1;
   { const f = newPlay(B.seed); B.pl.scr = B.pl.scr || f.scr; B.pl.perm = B.pl.perm ?? f.perm; B.pl.bel = B.pl.bel || f.bel; B.pl.st = { ...f.st, ...B.pl.st }; $('#bScr').setAttribute('aria-pressed', B.pl.scr.on); }
@@ -1693,7 +1709,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__journey = () => ({ B, save, drawNow: () => { act = "dessiner"; actF = feats(); actT = B.ticks; startStroke(); }, herStrokes: () => strokes.filter(s => s.who === "elle").length, imag: () => imagine, KEYSx: KEYS, wordForToi, hugNow: () => $("#bHug").click(), emo: k => $(`#emo [data-e="${k}"]`).click(), serial: () => serialize(), grow, NRnow: () => NR, lmPredict, resStep, lmLearn, norm, KI, K, zeroR: () => { r = new Float32Array(NR); }, plan: () => pplan, playNow: () => { act = "jouer"; actF = feats(); actT = B.ticks; startPlay(); }, setAct: a => { act = a; }, consolidate, catSim, seeObject, sleep: () => sleep(), describe, objSim, wordForObj, objFor, finalizeGroup, wordFor, shapeFor, geom, feat, seeShape, wordForActs, fastForward, needs: needs(), act, asleep, gw, typing, echo, userKey, sendUser: t => { inp.value = t; sendUser(); }, feed: () => $('#bFeed').click(), tick, mirrorLevel });
+window.__journey = () => ({ B, save, wordForNeed, drawNow: () => { act = "dessiner"; actF = feats(); actT = B.ticks; startStroke(); }, herStrokes: () => strokes.filter(s => s.who === "elle").length, imag: () => imagine, KEYSx: KEYS, wordForToi, hugNow: () => $("#bHug").click(), emo: k => $(`#emo [data-e="${k}"]`).click(), serial: () => serialize(), grow, NRnow: () => NR, lmPredict, resStep, lmLearn, norm, KI, K, zeroR: () => { r = new Float32Array(NR); }, plan: () => pplan, playNow: () => { act = "jouer"; actF = feats(); actT = B.ticks; startPlay(); }, setAct: a => { act = a; }, consolidate, catSim, seeObject, sleep: () => sleep(), describe, objSim, wordForObj, objFor, finalizeGroup, wordFor, shapeFor, geom, feat, seeShape, wordForActs, fastForward, needs: needs(), act, asleep, gw, typing, echo, userKey, sendUser: t => { inp.value = t; sendUser(); }, feed: () => $('#bFeed').click(), tick, mirrorLevel });
 }
 </script>
 </body></html>
