@@ -38,7 +38,8 @@ Tout est dans `app/index.html`, en JavaScript, sans bibliothèque. Les régions 
 | Région | Rôle | Réglée par |
 |---|---|---|
 | Cortex visuel (voie ventrale) | voit chaque trait comme une petite image (rétine 24×24). Ses 32 filtres (V1) ne sont pas donnés : ils se forment avant la naissance sur des traits au hasard (comme les ondes rétiniennes), puis en regardant tout ce qu'elle voit. Leurs réponses, regroupées sur l'image et par région, forment ce qu'elle reconnaît. Les filtres sont visibles dans le panneau Mémoire | Néophiline |
-| Cortex temporal | relie les mots et les formes, généralise aux formes ressemblantes | Mnémotropine |
+| Mémoire associative (cortex temporal) | un seul réseau de liens : chaque chose qu'elle connaît est un nœud (mot, forme, objet, émotion, besoin, toi). Deux choses vécues ensemble renforcent leur lien, en compétition avec les liens voisins ; l'activation se propage de proche en proche (un mot réveille une forme, une envie, une émotion). Visible et cliquable dans Mémoire, onglet Liens | Mnémotropine |
+| Mots et émotions (amygdale) | un mot entendu juste avant ou après une émotion que tu envoies prend sa couleur, en compétition avec les autres émotions ; des clics à la suite comptent de moins en moins. Plus tard, entendre ce mot seul la touche un peu | Rhéocortine, dopamine |
 | Cortex inférotemporal | regroupe des traits faits à la suite en un objet, décrit par ses parties et leurs places | |
 | Cortex préfrontal | planifie un dessin en plusieurs traits | |
 | Cortex du langage | réservoir récurrent qui prédit la prochaine touche : 240 neurones à la naissance, jusqu'à 960 par neurogenèse quand sa prédiction plafonne pendant le sommeil (les nouveaux neurones écoutent les anciens sans les modifier, et sont plus lents pour retenir plus loin) | Néophiline, Mnémotropine |

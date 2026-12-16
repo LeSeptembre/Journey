@@ -222,15 +222,12 @@ function born(seed) {
     drawSkill: 0, freq: new Float32Array(K),
     V1: { W: new Float32Array(NK1 * KD), n: new Float32Array(NK1), drift: 0 },   // V1 : ses filtres, vides à la naissance
     PF: new Float32Array(NS * NF), EX: new Array(NS).fill(null), useS: new Float32Array(NS), seenS: new Array(NS).fill(0), seenO: [], seenW: [],   // voie ventrale : le « quoi », en traits visuels, et un exemple mémorisé par catégorie
-    vocab: [], A: new Float32Array(NS * NW),            // cortex temporal : quel mot va avec quelle forme
+    vocab: [], G: new Map(),   // sa mémoire associative : un réseau de liens
+               // cortex temporal : quel mot va avec quelle forme
     cb: { s: 1, r: 0, prec: 0, eS: 0, eR: 0, n: 0 },     // cervelet : corrections apprises de ses gestes
     dreamShapes: [],
-    objs: [], AO: new Float32Array(NO * NW),            // objets : parties et relations, et les mots qui vont avec un objet entier
+    objs: [],            // objets : parties et relations, et les mots qui vont avec un objet entier
     DW: new Float32Array(2 * (MR + 1)), mot: { demo: 0, self: 0, replay: 0, skill: 0, cnt: [] },   // cortex moteur du dessin : ses lectures apprises
-    AE: new Float32Array(NO * EMO.length),              // ce que chaque objet vu (ton visage, surtout) lui fait ressentir
-    AES: new Float32Array(NS * EMO.length),             // et chaque trait (une bouche qui sourit, une larme)
-    AT: new Float32Array(NW),                           // toi, comme quelqu'un : les mots qui vont avec ta présence auprès d'elle
-    AN: new Float32Array(NEEDS.length * NW),            // pour chaque besoin, les mots entendus juste avant qu'il soit soulagé
     WQ: new Float32Array(NSI * NQ), WV: new Float32Array(NSI), WG: [1, 1, 1],   // vouloir dire : quel mot essayer selon son état, appris par ce qui suit
     st: { heard: 0, said: 0, hits: 0, lmN: 0, accE: 0, chE: 0, agE: .5, spE: 0, spBase: 0, confC: .5, confW: .5, ign: 0, body: 0, rewards: 0, forgot: 0, imit: 0, mergedS: 0, mergedO: 0, recycled: 0, faded: 0 },
     pl: Object.assign(newPlay(seed), { net: newPlayNet() }),                                  // zone de jeu : jouets, son corps, ce qu'elle sait d'eux
@@ -373,9 +370,11 @@ function sendUser() {
   finalizeGroup();   // un dessin en cours est considéré comme fini quand tu parles
   userKey('⏎'); say('toi', txt);
   userMsgT = B.ticks; B.H.thermo = clamp(B.H.thermo + .18); B.H.rheo = Math.max(0, B.H.rheo - .05);
+  const heard = [];
   for (const w of txt.toLowerCase().split(/[^\p{L}']+/u)) if (w.length >= 3) {
     userWords.add(w); B.wc = B.wc || {}; B.wc[w] = (B.wc[w] || 0) + 1;
     const i = vocabIdx(w); if (i < 0) continue;
+    heard.push(i); { const k = near8(B.ticks - emoSentT); if (k) wordEmo(i, emoSentJ, k); }   // et ceux que tu dis juste après
     for (const sh of recentShapes) { const w = near8(B.ticks - sh.t); if (w) (sh.kind === 'obj' ? assocO : assoc)(sh.act, i, w); }   // une forme ou un objet vu autour du mot
     { const k = near8(B.ticks - socialT); if (k) assocToi(i, k); }
     recentWords.push({ i, t: B.ticks });
@@ -384,11 +383,30 @@ function sendUser() {
     else if (sf && sf.s > .25) { imagine = { kind: 'shape', p: sf.p, w, t: B.ticks }; cands.push({ src: 2, label: `« ${w} » lui fait imaginer une forme`, s: .75 }); regs.TE = 1; }
   }
   recentWords = recentWords.filter(x => B.ticks - x.t < 80);
+  feelWords(heard);
   echo = { s: [...txt.toLowerCase()].map(norm).filter(c => c !== null), ptr: 0 };
   episode('toi', txt.toLowerCase(), .3);
   cands.push({ src: 0, label: `ton message « ${txt.slice(0, 40)} »`, s: 1 });
   social();
   if (asleep && B.H.rheo > .5) wake('réveil (messages)');
+}
+/* ---------- les mots et les émotions : un mot entendu avec ton émotion en prend la couleur ; plus tard, l'entendre seul la touche un peu ---------- */
+let emoClicks = [];
+function wordEmo(i, j, k) {   // le mot i, entendu près de ton émotion j
+  const lr = .25 * (.3 + B.H.mnemo) * (1 + .8 * regs.AMY), n = emoClicks.filter(t => B.ticks - t < 100).length;
+  link('w' + i, 'e' + j, lr * k / Math.max(1, n * n), .5);   // des clics à la suite comptent de moins en moins : dix clics valent à peine deux leçons
+}
+function feelWords(ids) {   // ce que les mots réveillent de proche en proche (le mot, ses formes, ses objets, toi) ; une émotion qui ressort la touche un peu
+  if (!ids.length || B.ticks - emoSentT < 80) return;
+  const act = spread(new Map(ids.map(i => ['w' + i, 1])), 2), ev = EMO.map((_, j) => act.get('e' + j) || 0), m = ev.reduce((a, b) => a + b, 0) / ev.length;
+  let bj = -1, bv = .1; ev.forEach((v, j) => { if (v - m > bv) { bv = v - m; bj = j; } });
+  if (bj < 0) return;
+  const v = Math.min(1, bv * 2.5), k = EMO[bj][0];
+  let wi = ids[0], wv = -1; for (const i of ids) { const x = act.get('w' + i) ? lw('w' + i, 'e' + bj) : 0; if (x > wv) { wv = x; wi = i; } }
+  for (const [h, x] of Object.entries(EFFECT[k])) B.H[h] = h === 'da' ? clamp(B.H[h] + x * .35 * v, -1, 1) : clamp(B.H[h] + x * .35 * v);
+  emoT[bj] = Math.max(emoT[bj], .5 * v); regs.AMY = Math.max(regs.AMY, .5);
+  cands.push({ src: 6, label: `« ${B.vocab[wi]} » : ${EMO[bj][1].replace(/^de (la |l’)?/, '')}`, s: .5 + .3 * v });
+  B.st.wordFelt = (B.st.wordFelt || 0) + 1; once('motemo:' + B.vocab[wi] + k, `A ressenti ${EMO[bj][1]} en entendant « ${B.vocab[wi]} »`);
 }
 function social(v = 0) {   // tu as réagi juste après elle : c'est une récompense sociale
   intentOutcome(.25 + v);
@@ -450,16 +468,16 @@ function seeFace() {   // elle te regarde : ton visage passe par sa voie ventral
   const strokes = faceStrokes(faceE).map(st => st.map(([x, y]) => [.5 + x * .12, .5 + y * .16])).map(pts => ({ pts, ...seeShape(pts, 'monde') })).filter(x => x.p >= 0);
   if (strokes.length < 2) return;
   const res = seeObject(describe(strokes), 'monde'); if (res.o < 0) return;
-  const o = res.o; B.AE = B.AE || new Float32Array(NO * EMO.length);
+  const o = res.o;
   const sent = B.ticks - emoSentT < 80 ? emoSentJ : -1;
   const NE = EMO.length, parts = [...new Set(strokes.map(x => x.p))];
   if (sent >= 0) {   // l'émotion que tu viens d'envoyer s'attache à ce visage, et à chacun de ses traits, en compétition avec les autres émotions
-    const lr = .25 * (.3 + B.H.mnemo), upd = (M, q0) => { for (let j = 0; j < NE; j++) { const q = q0 + j; M[q] += j === sent ? lr * (1 - M[q]) : -lr * .5 * M[q]; } };
-    upd(B.AE, o * NE); for (const p of parts) upd(B.AES, p * NE);   // un trait présent dans toutes les expressions (le rond du visage) finit par ne rien dire ; la bouche, si
+    const lr = .25 * (.3 + B.H.mnemo);
+    link('o' + o, 'e' + sent, lr, .5); for (const p of parts) link('s' + p, 'e' + sent, lr, .5);   // un trait présent dans toutes les expressions (le rond du visage) finit par ne rien dire ; la bouche, si
   } else {   // ton visage sans émotion envoyée : ce qu'elle y lit la touche un peu
     const ev = new Array(NE).fill(0);
-    for (let j = 0; j < NE; j++) ev[j] = .4 * B.AE[o * NE + j];   // le visage entier compte un peu, ses traits davantage
-    for (const p of parts) { let m = 0; for (let j = 0; j < NE; j++) m += B.AES[p * NE + j] / NE; for (let j = 0; j < NE; j++) ev[j] += B.AES[p * NE + j] - m; }   // ce que chaque trait dit de plus que les autres
+    for (let j = 0; j < NE; j++) ev[j] = .4 * lw('o' + o, 'e' + j);   // le visage entier compte un peu, ses traits davantage
+    for (const p of parts) { let m = 0; for (let j = 0; j < NE; j++) m += lw('s' + p, 'e' + j) / NE; for (let j = 0; j < NE; j++) ev[j] += lw('s' + p, 'e' + j) - m; }   // ce que chaque trait dit de plus que les autres
     let bj = -1, bv = .35; for (let j = 0; j < NE; j++) if (ev[j] > bv) { bv = ev[j]; bj = j; } bv = Math.min(1, bv);
     if (bj >= 0) {
       const k = EMO[bj][0];
@@ -485,6 +503,8 @@ $('#emo').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const j = EMO.findIndex(x => x[0] === b.dataset.e), [k, l] = EMO[j];
   emoT.fill(0); emoT[j] = 1; emoFlash = { c: EMO[j][2], t: performance.now() }; faceE = j; emoSentT = B.ticks; emoSentJ = j;
+  emoClicks.push(B.ticks); emoClicks = emoClicks.filter(t => B.ticks - t < 100);
+  for (const w of recentWords) { const k = near8(B.ticks - w.t); if (k) wordEmo(w.i, j, k); }   // les mots que tu viens de dire prennent la couleur de ton émotion
   for (const [h, v] of Object.entries(EFFECT[k])) B.H[h] = h === 'da' ? clamp(B.H[h] + v, -1, 1) : clamp(B.H[h] + v);
   regs.AMY = 1; lastUserT = B.ticks; B.st.emo = (B.st.emo || 0) + 1; careMoment();
   sys('émotion : ' + k.replace('colere', 'colère')); cands.push({ src: 6, label: 'ta ' + (l.replace(/^de (la |l’)?/, '')), s: .9 });
@@ -629,7 +649,7 @@ function seeShape(pts, who) {   // renvoie la catégorie gagnante et l'activatio
   for (let p = 0; p < NS; p++) { if (!B.useS[p]) continue; act[p] = simF(f, p * NF); if (act[p] > bs) { bs = act[p]; best = p; } }
   if (bs < .72 && who !== 'elle') {   // vraiment nouveau, et venu de toi : une catégorie neuve plutôt que d'en déformer une ancienne (ses propres gribouillis n'en créent pas)
     let free = -1; for (let p = 0; p < NS; p++) if (!B.useS[p]) { free = p; break; }
-    if (free < 0) { free = victimShape(); if (free >= 0) { B.A.fill(0, free * NW, free * NW + NW); B.AES.fill(0, free * EMO.length, free * EMO.length + EMO.length); B.st.recycled++; } }   // pleine : la catégorie la moins vivante laisse sa place
+    if (free < 0) { free = victimShape(); if (free >= 0) { unlink('s' + free); B.st.recycled++; } }   // pleine : la catégorie la moins vivante laisse sa place
     if (free >= 0) { B.seenS[free] = B.ticks; B.PF.set(f, free * NF); B.EX[free] = normEx(pts); B.useS[free] = 1; act[free] = 1; assocDirty = true; regs.V = 1; cands.push({ src: 2, label: 'une forme jamais vue', s: .7 }); return { p: free, act, novel: true }; }
   }
   if (best < 0) return { p: -1, act };
@@ -653,44 +673,75 @@ function rasterPath(PS, p) {   // pour relire une mémoire de l'ancienne vision
 function vocabIdx(w) {
   let i = B.vocab.indexOf(w);
   if (i < 0 && B.vocab.length < NW) { B.vocab.push(w); i = B.vocab.length - 1; }
-  else if (i < 0) { i = victimWord(); if (i >= 0) { B.vocab[i] = w; for (let p = 0; p < NS; p++) B.A[p * NW + i] = 0; for (let o = 0; o < NO; o++) B.AO[o * NW + i] = 0; B.AT[i] = 0; for (let j = 0; j < NEEDS.length; j++) B.AN[j * NW + i] = 0; for (let q = 0; q < NSI; q++) B.WQ[q * NQ + i] = 0; B.st.recycled++; } }   // plein : le mot le moins vivant est remplacé
+  else if (i < 0) { i = victimWord(); if (i >= 0) { B.vocab[i] = w; unlink('w' + i); for (let q = 0; q < NSI; q++) B.WQ[q * NQ + i] = 0; B.st.recycled++; } }   // plein : le mot le moins vivant est remplacé
   if (i >= 0) B.seenW[i] = B.ticks;
   return i;
 }
+/* ---------- mémoire associative : un seul réseau de liens ----------
+   tout ce qu'elle connaît est un nœud : un mot (w), une forme (s), un objet (o), une émotion (e), un besoin (n), toi (t).
+   deux choses vécues ensemble renforcent leur lien, et ce lien fait reculer les liens concurrents du même nœud vers la même sorte de chose.
+   l'activation se propage le long des liens en s'affaiblissant : un mot réveille une forme, une envie, une émotion. */
+function lw(a, b) { const m = B.G.get(a); return m ? (m.get(b) || 0) : 0; }
+function lset(a, b, v) {
+  if (a === b) return;
+  if (!(v >= .002)) { const m = B.G.get(a), n = B.G.get(b); if (m) { m.delete(b); if (!m.size) B.G.delete(a); } if (n) { n.delete(a); if (!n.size) B.G.delete(b); } return; }
+  if (!B.G.has(a)) B.G.set(a, new Map()); if (!B.G.has(b)) B.G.set(b, new Map());
+  B.G.get(a).set(b, v); B.G.get(b).set(a, v);
+}
+function nbrs(a, kind) { const m = B.G.get(a), out = []; if (m) for (const [b, v] of m) if (!kind || b[0] === kind) out.push([b, v]); return out; }
+function link(anchor, item, a, inhib = .6) {   // renforcer anchor–item ; les autres liens de anchor vers la même sorte de chose reculent (inhibition latérale)
+  a = Math.min(1, a); if (!(a > 0)) return;
+  const x = lw(anchor, item); lset(anchor, item, x + a * (1 - x));
+  for (const [c, v] of nbrs(anchor, item[0])) if (c !== item) lset(anchor, c, v * (1 - inhib * a));
+  memDirty = true;
+}
+function unlink(a) { const m = B.G.get(a); if (!m) return; for (const b of [...m.keys()]) lset(a, b, 0); }
+function absorb(a, b) { const m = B.G.get(b); if (m) for (const [c, y] of [...m]) { if (c === a) continue; const x = lw(a, c); lset(a, c, 1 - (1 - x) * (1 - y)); } unlink(b); }   // b rejoint a : les liens des deux restent
+function renameNode(a, a2) { const m = B.G.get(a); if (!m) return; const es = [...m]; unlink(a); for (const [c, v] of es) lset(a2, c, v); }
+const nidx = k => +k.slice(1);
+function spread(seeds, steps = 2, decay = .5) {   // propagation : chaque nœud partage son activation entre ses liens (normalisée, pour que rien ne s'emballe)
+  const act = new Map(seeds); let front = new Map(seeds);
+  for (let k = 0; k < steps; k++) {
+    const nx = new Map();
+    for (const [a, x] of front) { const m = B.G.get(a); if (!m) continue; let tot = 0; for (const v of m.values()) tot += v; const nm = Math.max(1, tot); for (const [b, v] of m) { const y = x * decay * v / nm; if (y > .003) nx.set(b, (nx.get(b) || 0) + y); } }
+    for (const [b, y] of nx) act.set(b, (act.get(b) || 0) + y); front = nx;
+  }
+  return act;
+}
+function graphOut() { const out = []; for (const [a, m] of B.G) for (const [b, v] of m) if (a < b) out.push([a, b, Math.round(v * 1000)]); return out; }
+function graphIn(E) { B.G = new Map(); for (const [a, b, v] of E || []) lset(a, b, v / 1000); }
 // un mot et une forme perçus ensemble se renforcent ; les autres mots de cette forme reculent (inhibition latérale)
 // et ce mot recule un peu sur les formes absentes à ce moment : chaque mot finit par aller là où il revient le plus souvent
-function compete(M, rows, act, i, w) {
-  const lr = .25 * (.3 + B.H.mnemo) * (1 + .8 * regs.AMY) * w;
-  let mx = 0; for (let p = 0; p < rows; p++) mx = Math.max(mx, act[p]);
+function compete(kind, rows, act, i, w) {
+  const lr = .25 * (.3 + B.H.mnemo) * (1 + .8 * regs.AMY) * w, wi = 'w' + i;
+  let mx = 0; for (let p = 0; p < rows; p++) mx = Math.max(mx, act[p] || 0);
   for (let p = 0; p < rows; p++) {
-    const j = p * NW + i;
-    if (act[p] >= .5 && act[p] >= .96 * mx) {   // inhibition latérale : seules les catégories presque aussi actives que la meilleure prennent le mot   // seules les catégories bien activées prennent le mot (une forme voisine à moitié reconnue ne le vole pas)
-      const a = Math.min(1, lr * act[p] * act[p]); M[j] += a * (1 - M[j]);
-      for (let v = 0; v < B.vocab.length; v++) { const k = p * NW + v; if (v !== i && M[k]) M[k] *= 1 - .6 * a; }
-    } else if (M[j]) M[j] *= 1 - .15 * lr;
+    const c = kind + p;
+    if (act[p] >= .5 && act[p] >= .96 * mx) link(c, wi, lr * act[p] * act[p]);   // seules les catégories presque aussi actives que la meilleure prennent le mot
+    else { const x = lw(c, wi); if (x) lset(c, wi, x * (1 - .15 * lr)); }
   }
 }
 // plus le mot et la forme sont proches dans le temps, plus le lien compte (constante de 3,5 s, sur une fenêtre de 8 s)
 const near8 = dt => dt < 80 ? Math.exp(-dt / 35) : 0;
-function assoc(act, i, w = 1) { compete(B.A, NS, act, i, w); regs.TE = 1; assocDirty = true; }
+function assoc(act, i, w = 1) { compete('s', NS, act, i, w); regs.TE = 1; assocDirty = true; }
 // quand tu t'occupes d'elle (câlin, repas, émotion, retour après une absence), les mots autour se lient à toi, en compétition entre eux
 function assocToi(i, w) {
   const lr = Math.min(1, .25 * (.3 + B.H.mnemo) * (1 + .8 * regs.AMY) * w);
-  B.AT[i] += lr * (1 - B.AT[i]); for (let v = 0; v < B.vocab.length; v++) if (v !== i && B.AT[v]) B.AT[v] *= 1 - .6 * lr;
+  link('t', 'w' + i, lr);
   regs.TE = 1; memDirty = true;
 }
-function wordForToi() { let b = -1, bv = 0; for (let i = 0; i < B.vocab.length; i++) if (B.AT[i] > bv) { bv = B.AT[i]; b = i; } return b < 0 ? null : { w: B.vocab[b], s: bv }; }
+function wordForToi() { let b = -1, bv = 0; for (const [k, v] of nbrs('t', 'w')) if (v > bv) { bv = v; b = nidx(k); } return b < 0 ? null : { w: B.vocab[b], s: bv }; }
 function careMoment(before = true) {   // un moment où tu t'occupes d'elle : les mots dits juste avant comptent aussi (sauf au repas, où ils parlent de la faim)
   socialT = B.ticks;
   if (before) for (const w of recentWords) { const k = near8(B.ticks - w.t); if (k) assocToi(w.i, k); }
 }
 // un besoin soulagé : le mot entendu juste avant devient le mot de ce besoin (ce qu'on dit pour l'obtenir)
 function assocNeed(j, i, w) {
-  const lr = Math.min(1, .3 * (.3 + B.H.mnemo) * (1 + .8 * regs.AMY) * w), o = j * NW;
-  B.AN[o + i] += lr * (1 - B.AN[o + i]); for (let v = 0; v < B.vocab.length; v++) if (v !== i && B.AN[o + v]) B.AN[o + v] *= 1 - .6 * lr;
+  const lr = Math.min(1, .3 * (.3 + B.H.mnemo) * (1 + .8 * regs.AMY) * w);
+  link('n' + j, 'w' + i, lr);
   regs.TE = 1; memDirty = true;
 }
-function wordForNeed(j) { let b = -1, bv = 0; for (let i = 0; i < B.vocab.length; i++) if (B.AN[j * NW + i] > bv) { bv = B.AN[j * NW + i]; b = i; } return b < 0 ? null : { w: B.vocab[b], s: bv }; }
+function wordForNeed(j) { let b = -1, bv = 0; for (const [k, v] of nbrs('n' + j, 'w')) if (v > bv) { bv = v; b = nidx(k); } return b < 0 ? null : { w: B.vocab[b], s: bv }; }
 function arrival() {   // tu reviens après une absence : elle le perçoit ; ce qu'elle en fait (t'appeler ou non, et comment) vient du réseau « vouloir dire »
   arriveT = B.ticks; careMoment(); if (asleep) return;
   cands.push({ src: 0, label: 'tu es là', s: .9 });
@@ -703,8 +754,8 @@ const NSI = 9, NQ = NW + 1;
 let pendingI = null, lastBout = null;
 function intentState() { const n = needs(), t = B.ticks; return [1, ...n.map(v => clamp((v - .4) / .5)), clamp(1 - (t - arriveT) / 900), clamp(1 - (t - lastUserT) / 600), B.H.thermo]; }
 function intentFeat(i, S) {   // ce que chaque mot a pour lui : être familier, avoir été entendu avant un soulagement, aller avec toi quand tu reviens
-  let an = 0; for (let j = 0; j < NEEDS.length; j++) an += S[1 + j] * B.AN[j * NW + i];
-  return [Math.log(1 + ((B.wc || {})[B.vocab[i]] || 0)) / 3, an, S[6] * B.AT[i]];
+  let an = 0; for (let j = 0; j < NEEDS.length; j++) an += S[1 + j] * lw('n' + j, 'w' + i);
+  return [Math.log(1 + ((B.wc || {})[B.vocab[i]] || 0)) / 3, an, S[6] * lw('t', 'w' + i)];
 }
 const NMIND = 12;   // mémoire de travail : seuls une douzaine de mots lui viennent à l'esprit à un moment donné
 function intentProbs(S) {
@@ -760,12 +811,12 @@ function wordForActs(act) {   // un mot évoqué par toutes les catégories acti
 }
 function wordFor(p) {   // le mot le plus propre à cette forme (un mot lié à toutes les formes ne dit rien)
   let best = null, bs = 0;
-  for (let i = 0; i < B.vocab.length; i++) { let m = 0; for (let q = 0; q < NS; q++) m += B.A[q * NW + i]; const sc = B.A[p * NW + i] - m / NS; if (sc > bs) { bs = sc; best = i; } }
+  for (const [wk, x] of nbrs('s' + p, 'w')) { let m = 0; for (const [, y] of nbrs(wk, 's')) m += y; const sc = x - m / NS; if (sc > bs) { bs = sc; best = nidx(wk); } }
   return best === null ? null : { w: B.vocab[best], s: bs };
 }
 function shapeFor(i) {
   let best = null, bs = 0;
-  for (let p = 0; p < NS; p++) { let m = 0; for (let j = 0; j < B.vocab.length; j++) m += B.A[p * NW + j]; const sc = B.A[p * NW + i] - m / Math.max(1, B.vocab.length); if (sc > bs) { bs = sc; best = p; } }
+  for (const [sk, x] of nbrs('w' + i, 's')) { let m = 0; for (const [, y] of nbrs(sk, 'w')) m += y; const sc = x - m / Math.max(1, B.vocab.length); if (sc > bs) { bs = sc; best = nidx(sk); } }
   return best === null ? null : { p: best, s: bs };
 }
 /* ---------- cortex moteur du dessin : un réseau récurrent produit le tracé, point par point ----------
@@ -914,7 +965,7 @@ function seeObject(parts, who) {
   if (bs < .55 && who !== 'elle') {
     let i = -1;
     if (B.objs.length < NO) { B.objs.push({ parts, use: 1 }); i = B.objs.length - 1; }
-    else { i = victimObj(); if (i >= 0) { B.objs[i] = { parts, use: 1 }; B.AO.fill(0, i * NW, i * NW + NW); B.AE.fill(0, i * EMO.length, (i + 1) * EMO.length); B.st.recycled++; } }
+    else { i = victimObj(); if (i >= 0) { B.objs[i] = { parts, use: 1 }; unlink('o' + i); B.st.recycled++; } }
     if (i >= 0) { B.seenO[i] = B.ticks; act.fill(0); act[i] = 1; return { o: i, act, novel: true }; }
   }
   if (best < 0) return { o: -1, act };
@@ -932,48 +983,48 @@ function unitObject(list) {   // un objet : les mots vont à l'objet entier, pas
   if (wf && wf.s > .1) { evoke = { w: wf.w, o, t: B.ticks, s: wf.s }; cands.push({ src: 2, label: wf.s > .25 ? `ton dessin lui évoque « ${wf.w} »` : `ton dessin ressemble un peu à « ${wf.w} »`, s: .5 + wf.s }); regs.TE = 1; }
   else cands.push({ src: 2, label: novel ? `un objet nouveau, en ${list.length} parties` : 'un objet qu’elle connaît', s: .6 });
 }
-function assocO(act, i, w = 1) { compete(B.AO, NO, act, i, w); regs.TE = 1; assocDirty = true; }
+function assocO(act, i, w = 1) { compete('o', NO, act, i, w); regs.TE = 1; assocDirty = true; }
 function wordForO(o) {
   let best = null, bs = 0;
-  for (let i = 0; i < B.vocab.length; i++) { let m = 0; for (let q = 0; q < B.objs.length; q++) if (q !== o) m += B.AO[q * NW + i]; const sc = B.AO[o * NW + i] - m / Math.max(1, B.objs.length - 1); if (sc > bs) { bs = sc; best = i; } }   // comparé aux autres objets (s'il est seul, le mot lui est propre)
+  for (const [wk, x] of nbrs('o' + o, 'w')) { let m = 0; for (const [ok, y] of nbrs(wk, 'o')) if (ok !== 'o' + o) m += y; const sc = x - m / Math.max(1, B.objs.length - 1); if (sc > bs) { bs = sc; best = nidx(wk); } }   // comparé aux autres objets (s'il est seul, le mot lui est propre)
   return best === null ? null : { w: B.vocab[best], s: bs };
 }
 function wordForObj(act) { let best = null; for (let o = 0; o < B.objs.length; o++) { if (act[o] < .2) continue; const wf = wordForO(o); if (wf && (!best || act[o] * wf.s > best.s)) best = { w: wf.w, s: act[o] * wf.s, o }; } return best; }
 function objFor(i) {
   let best = null, bs = 0;
-  for (let o = 0; o < B.objs.length; o++) { let m = 0; for (let j = 0; j < B.vocab.length; j++) m += B.AO[o * NW + j]; const sc = B.AO[o * NW + i] - m / Math.max(1, B.vocab.length); if (sc > bs) { bs = sc; best = o; } }
+  for (const [ok, x] of nbrs('w' + i, 'o')) { let m = 0; for (const [, y] of nbrs(ok, 'w')) m += y; const sc = x - m / Math.max(1, B.vocab.length); if (sc > bs) { bs = sc; best = nidx(ok); } }
   return best === null ? null : { o: best, s: bs };
 }
 
 /* ---------- consolidation nocturne : ce qui ne sert plus s'efface, ce qui se ressemble fusionne ---------- */
-const named = (M, o) => { const wf = M === B.A ? wordFor(o) : wordForO(o); return wf && wf.s > .08 ? wf.w : null; };   // le mot le plus propre à cette catégorie (un mot dit partout, comme « maman », ne la nomme pas)
-const rowMax = (M, o) => { let m = 0; for (let i = 0; i < NW; i++) m = Math.max(m, M[o * NW + i]); return m; };
+const named = (kind, o) => { const wf = kind === 's' ? wordFor(o) : wordForO(o); return wf && wf.s > .08 ? wf.w : null; };   // le mot le plus propre à cette catégorie (un mot dit partout, comme « maman », ne la nomme pas)
+const rowMax = (kind, o) => { let m = 0; for (const [, v] of nbrs(kind + o, 'w')) m = Math.max(m, v); return m; };
 const DAY = 864000, HOUR = 36000;   // en pensées (une toutes les 100 ms de sa vie)
 function vitality(use, idle, link) { return Math.log(1 + use) * (1 + 3 * link) / (1 + idle / DAY); }   // souvent vu, récemment, et relié à un mot ; idle en pensées
 function victimShape() {   // jamais une forme vue aujourd'hui, ni une partie d'objet
   const inObj = new Set(B.objs.flatMap(o => o.parts.map(pt => pt.p))); let v = -1, vb = Infinity;
-  for (let p = 0; p < NS; p++) { if (!B.useS[p] || inObj.has(p) || B.ticks - B.seenS[p] < HOUR) continue; const x = vitality(B.useS[p], B.ticks - B.seenS[p], rowMax(B.A, p)); if (x < vb) { vb = x; v = p; } }
+  for (let p = 0; p < NS; p++) { if (!B.useS[p] || inObj.has(p) || B.ticks - B.seenS[p] < HOUR) continue; const x = vitality(B.useS[p], B.ticks - B.seenS[p], rowMax('s', p)); if (x < vb) { vb = x; v = p; } }
   return v;
 }
-function victimObj() { let v = -1, vb = Infinity; B.objs.forEach((o, i) => { if (B.ticks - (B.seenO[i] ?? 0) < HOUR) return; const x = vitality(o.use, B.ticks - (B.seenO[i] ?? 0), rowMax(B.AO, i)); if (x < vb) { vb = x; v = i; } }); return v; }
+function victimObj() { let v = -1, vb = Infinity; B.objs.forEach((o, i) => { if (B.ticks - (B.seenO[i] ?? 0) < HOUR) return; const x = vitality(o.use, B.ticks - (B.seenO[i] ?? 0), rowMax('o', i)); if (x < vb) { vb = x; v = i; } }); return v; }
 function victimWord() {
   let v = -1, vb = Infinity;
-  for (let i = 0; i < B.vocab.length; i++) { if (B.ticks - (B.seenW[i] ?? 0) < HOUR) continue; let m = 0; for (let p = 0; p < NS; p++) m = Math.max(m, B.A[p * NW + i]); for (let o = 0; o < NO; o++) m = Math.max(m, B.AO[o * NW + i]); const x = vitality((B.wc || {})[B.vocab[i]] || 1, B.ticks - (B.seenW[i] ?? 0), m); if (x < vb) { vb = x; v = i; } }
+  for (let i = 0; i < B.vocab.length; i++) { if (B.ticks - (B.seenW[i] ?? 0) < HOUR) continue; let m = 0; for (const [k, v] of nbrs('w' + i)) if (k[0] === 's' || k[0] === 'o') m = Math.max(m, v); const x = vitality((B.wc || {})[B.vocab[i]] || 1, B.ticks - (B.seenW[i] ?? 0), m); if (x < vb) { vb = x; v = i; } }
   return v;
 }
 function mergeShape(a, b) {   // b rejoint a : le prototype se déplace vers b selon l'usage, les mots des deux restent
   const k = B.useS[b] / (B.useS[a] + B.useS[b]);
   for (let i = 0; i < NF; i++) B.PF[a * NF + i] += k * (B.PF[b * NF + i] - B.PF[a * NF + i]);
-  for (let i = 0; i < NW; i++) { const x = B.A[a * NW + i], y = B.A[b * NW + i]; B.A[a * NW + i] = 1 - (1 - x) * (1 - y); }
+  absorb('s' + a, 's' + b);
   B.useS[a] += B.useS[b]; B.seenS[a] = Math.max(B.seenS[a], B.seenS[b]); if (!B.EX[a]) B.EX[a] = B.EX[b];
-  B.useS[b] = 0; B.EX[b] = null; B.PF.fill(0, b * NF, b * NF + NF); B.A.fill(0, b * NW, b * NW + NW); B.seenS[b] = 0;
+  B.useS[b] = 0; B.EX[b] = null; B.PF.fill(0, b * NF, b * NF + NF); B.seenS[b] = 0;
   for (const o of B.objs) for (const pt of o.parts) if (pt.p === b) pt.p = a;
 }
 function mergeObj(a, b) {   // b rejoint a, puis sa place est rendue (a peut être avant ou après b)
-  for (let i = 0; i < NW; i++) { const x = B.AO[a * NW + i], y = B.AO[b * NW + i]; B.AO[a * NW + i] = 1 - (1 - x) * (1 - y); }
+  absorb('o' + a, 'o' + b);
   B.objs[a].use += B.objs[b].use; B.seenO[a] = Math.max(B.seenO[a] ?? 0, B.seenO[b] ?? 0);
-  for (let j = 0; j < EMO.length; j++) B.AE[a * EMO.length + j] = Math.max(B.AE[a * EMO.length + j], B.AE[b * EMO.length + j]);
-  B.objs.splice(b, 1); B.seenO.splice(b, 1); B.AO.copyWithin(b * NW, (b + 1) * NW); B.AO.fill(0, (NO - 1) * NW); B.AE.copyWithin(b * EMO.length, (b + 1) * EMO.length); B.AE.fill(0, (NO - 1) * EMO.length);
+  for (let k = b + 1; k < B.objs.length; k++) renameNode('o' + k, 'o' + (k - 1));   // les objets suivants changent de place
+  B.objs.splice(b, 1); B.seenO.splice(b, 1);
 }
 // deux catégories fusionnent quand elles se ressemblent assez, sauf si tu leur as donné des noms différents (les mots séparent les concepts)
 const canMerge = (sim, wa, wb, th = MERGE) => sim >= th && !(wa && wb && wa !== wb);
@@ -985,14 +1036,14 @@ function consolidate() {
   if (B.V1.drift > 1) reanchor();   // la nuit, elle revoit ses formes avec ses filtres du jour
   // 1. déclin des liens que rien n'a entretenus pendant la journée ; un lien fort (répété, ou appris dans l'émotion) résiste longtemps
   const usedW = i => (B.seenW[i] ?? 0) >= today;
-  const fade = (M, rows, usedRow) => { for (let r0 = 0; r0 < rows; r0++) { if (usedRow(r0)) continue; for (let i = 0; i < B.vocab.length; i++) { const j = r0 * NW + i; if (!M[j] || usedW(i)) continue; M[j] *= Math.pow(1 - .05 * (1 - M[j]), days); if (M[j] < .01) { M[j] = 0; st.faded++; } } } };
-  fade(B.A, NS, p => !B.useS[p] || B.seenS[p] >= today);
-  fade(B.AO, B.objs.length, o => (B.seenO[o] ?? 0) >= today);
+  const fade = (kind, rows, usedRow) => { for (let r0 = 0; r0 < rows; r0++) { if (usedRow(r0)) continue; for (const [wk, x] of nbrs(kind + r0, 'w')) { if (usedW(nidx(wk))) continue; const y = x * Math.pow(1 - .05 * (1 - x), days); if (y < .01) { lset(kind + r0, wk, 0); st.faded++; } else lset(kind + r0, wk, y); } } };
+  fade('s', NS, p => !B.useS[p] || B.seenS[p] >= today);
+  fade('o', B.objs.length, o => (B.seenO[o] ?? 0) >= today);
   // 2. fusion des formes qui se ressemblent (la plus utilisée absorbe l'autre)
   for (let again = true; again;) {
     again = false;
     for (let p = 0; p < NS && !again; p++) for (let q = p + 1; q < NS && !again; q++) {
-      if (!B.useS[p] || !B.useS[q] || !canMerge(Math.min(catSim(p, q), catSim(q, p)), named(B.A, p), named(B.A, q), MERGE_S)) continue;
+      if (!B.useS[p] || !B.useS[q] || !canMerge(Math.min(catSim(p, q), catSim(q, p)), named('s', p), named('s', q), MERGE_S)) continue;
       const [a, b] = B.useS[p] >= B.useS[q] ? [p, q] : [q, p]; mergeShape(a, b); st.mergedS++; again = true;
     }
   }
@@ -1001,14 +1052,14 @@ function consolidate() {
     again = false;
     for (let a = 0; a < B.objs.length && !again; a++) for (let b = a + 1; b < B.objs.length && !again; b++) {
       const sim = Math.min(objSim(B.objs[a].parts, B.objs[b].parts), objSim(B.objs[b].parts, B.objs[a].parts));
-      if (!canMerge(sim, named(B.AO, a), named(B.AO, b))) continue;
+      if (!canMerge(sim, named('o', a), named('o', b))) continue;
       if (B.objs[a].use >= B.objs[b].use) mergeObj(a, b); else mergeObj(b, a);
       st.mergedO++; again = true;
     }
   }
   // 4. élagage : une forme vue une ou deux fois, sans mot, absente de tout objet, libère sa place
   const inObj = new Set(B.objs.flatMap(o => o.parts.map(pt => pt.p)));
-  for (let p = 0; p < NS; p++) { if (!B.useS[p] || B.useS[p] > 2 || inObj.has(p) || rowMax(B.A, p) >= .05) continue; B.useS[p] = 0; B.EX[p] = null; B.PF.fill(0, p * NF, p * NF + NF); }
+  for (let p = 0; p < NS; p++) { if (!B.useS[p] || B.useS[p] > 2 || inObj.has(p) || rowMax('s', p) >= .05) continue; unlink('s' + p); B.useS[p] = 0; B.EX[p] = null; B.PF.fill(0, p * NF, p * NF + NF); }
   const ms = st.mergedS - before.s, mo = st.mergedO - before.o, fd = st.faded - before.f;
   if (ms || mo || fd) note('Consolidation : ' + [ms ? `${ms} forme${ms > 1 ? 's' : ''} fusionnée${ms > 1 ? 's' : ''}` : '', mo ? `${mo} objet${mo > 1 ? 's' : ''} fusionné${mo > 1 ? 's' : ''}` : '', fd ? `${fd} lien${fd > 1 ? 's' : ''} mot-image effacé${fd > 1 ? 's' : ''}` : ''].filter(Boolean).join(', '));
   assocDirty = memDirty = dreamDirty = true;
@@ -1807,7 +1858,7 @@ function thumbs(sel, list, empty) {
 }
 /* ---------- visualisation de sa mémoire ---------- */
 const FEAT = ['biais', 'tu tapes', 'ton message', 'ton dessin', 'curiosité', 'lien', 'stress', 'ennui', 'sommeil', 'imitation', 'besoin pressant', 'faim', 'compagnie', 'stimulation', 'ton jeu'];
-const MEMTABS = [['souvenirs', 'Souvenirs'], ['langage', 'Langage'], ['formes', 'Formes'], ['miroir', 'Miroir'], ['besoins', 'Besoins'], ['habitudes', 'Habitudes'], ['jeu', 'Jeu']];
+const MEMTABS = [['souvenirs', 'Souvenirs'], ['langage', 'Langage'], ['formes', 'Formes'], ['liens', 'Liens'], ['miroir', 'Miroir'], ['besoins', 'Besoins'], ['habitudes', 'Habitudes'], ['jeu', 'Jeu']];
 let memTab = 'souvenirs', memDirty = true, memT = 0, samples = [];
 const escH = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 $('#memTabs').innerHTML = MEMTABS.map(([k, l]) => `<button role="tab" data-t="${k}" aria-selected="${k === memTab}">${l}</button>`).join('');
@@ -1817,6 +1868,49 @@ function lmProbe(k) {   // ce que son cortex du langage attend juste après une 
   return p.map((v, i) => [i, v]).sort((a, b) => b[1] - a[1]).slice(0, 3);
 }
 function sample() { const keep = r; r = new Float32Array(NR); let out = ''; for (let i = 0; i < 30; i++) { const p = lmPredict(); let u = Math.random(), k = 0; while (k < K - 1 && (u -= p[k]) > 0) k++; if (KEYS[k] === '⏎') break; out += KEYS[k]; resStep(k, 'elle'); } r = keep; return out.trim() || '…'; }
+/* le réseau de liens, dessiné : une disposition par ressorts qui reste stable d'une fois sur l'autre */
+let gLay = new Map(), gSel = null, gShown = new Set();
+function gLabel(k) { const t = k[0], i = nidx(k); return t === 'w' ? B.vocab[i] : t === 'e' ? EMO[i][1].replace(/^de (la |l’)?/, '') : t === 'n' ? NEEDS[i][1].toLowerCase() : t === 't' ? 'toi' : t === 'o' ? ((wordForO(i) || {}).s > .15 ? wordForO(i).w : '') : ((wordFor(i) || {}).s > .15 ? wordFor(i).w : ''); }
+function drawGraph() {
+  const c = $('#gCv'); if (!c) return; const g = c.getContext('2d'), W = c.width, Hh = c.height, ink = getComputedStyle(c).color || '#16191c';
+  const strength = k => { let t = 0; for (const v of B.G.get(k).values()) t += v; return t; };
+  const keys = [...B.G.keys()], pick = (t, n) => keys.filter(k => k[0] === t).sort((a, b) => strength(b) - strength(a)).slice(0, n);
+  const nodes = [...pick('t', 1), ...pick('e', 6), ...pick('n', 5), ...pick('w', 32), ...pick('s', 14), ...pick('o', 8)];
+  gShown = new Set(nodes); if (gSel && !gShown.has(gSel)) gSel = null;
+  const edges = []; for (const a of nodes) for (const [b, v] of B.G.get(a)) if (a < b && gShown.has(b) && v > .06) edges.push([a, b, v]);
+  for (const k of nodes) if (!gLay.has(k)) gLay.set(k, { x: W / 2 + (Math.random() - .5) * W * .6, y: Hh / 2 + (Math.random() - .5) * Hh * .6 });
+  for (const k of [...gLay.keys()]) if (!gShown.has(k)) gLay.delete(k);
+  for (let it = 0; it < 220; it++) {   // ressorts sur les liens, répulsion entre tous, un peu de gravité vers le centre
+    const F = new Map(nodes.map(k => [k, [0, 0]]));
+    for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) { const a = gLay.get(nodes[i]), b = gLay.get(nodes[j]); let dx = a.x - b.x, dy = a.y - b.y, d2 = dx * dx + dy * dy + 1; const f = 9000 / d2, d = Math.sqrt(d2); F.get(nodes[i])[0] += f * dx / d; F.get(nodes[i])[1] += f * dy / d; F.get(nodes[j])[0] -= f * dx / d; F.get(nodes[j])[1] -= f * dy / d; }
+    for (const [a, b, v] of edges) { const p = gLay.get(a), q = gLay.get(b), dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1, f = .02 * v * (d - 110); F.get(a)[0] += f * dx / d; F.get(a)[1] += f * dy / d; F.get(b)[0] -= f * dx / d; F.get(b)[1] -= f * dy / d; }
+    for (const k of nodes) { const q = gLay.get(k), f = F.get(k); f[0] += (W / 2 - q.x) * .004; f[1] += (Hh / 2 - q.y) * .006; q.x = clamp(q.x + clamp(f[0], -8, 8), 50, W - 50); q.y = clamp(q.y + clamp(f[1], -8, 8), 40, Hh - 40); }
+  }
+  const act = gSel ? spread(new Map([[gSel, 1]]), 3) : null, lit = k => act ? Math.min(1, (act.get(k) || 0) * 4) : 1;
+  g.clearRect(0, 0, W, Hh); g.lineCap = 'round';
+  for (const [a, b, v] of edges) { const p = gLay.get(a), q = gLay.get(b); g.globalAlpha = (act ? .08 + .8 * Math.min(lit(a), lit(b)) : .18 + .6 * v); g.strokeStyle = ink; g.lineWidth = 1 + 6 * v; g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(q.x, q.y); g.stroke(); }
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const k of nodes) {
+    const q = gLay.get(k), t = k[0], i = nidx(k); g.globalAlpha = act ? .15 + .85 * lit(k) : 1;
+    if (t === 's' || t === 'o') {   // une forme ou un objet : son dessin
+      g.fillStyle = getComputedStyle(document.body).getPropertyValue('--panel') ? 'rgba(127,127,127,.12)' : '#eee'; g.beginPath(); g.arc(q.x, q.y, 30, 0, 6.283); g.fill();
+      g.strokeStyle = '#ff6a3d'; g.lineWidth = 3; g.lineJoin = 'round';
+      const paths = t === 's' ? [protoPts(i)] : (B.objs[i] ? B.objs[i].parts.map(pt => pt.pts.map(([x, y]) => [.5 + (pt.x + x * pt.s) * .9, .5 + (pt.y + y * pt.s) * .9])) : []);
+      for (const pts of paths) { g.beginPath(); pts.forEach(([x, y], n) => n ? g.lineTo(q.x - 22 + x * 44, q.y - 22 + y * 44) : g.moveTo(q.x - 22 + x * 44, q.y - 22 + y * 44)); g.stroke(); }
+      const lb = gLabel(k); if (lb) { g.fillStyle = ink; g.font = '500 20px "IBM Plex Sans",system-ui'; g.fillText(lb, q.x, q.y + 44); }
+    } else {
+      const col = t === 'e' ? EMO[i][2] : t === 't' ? '#1fa883' : t === 'n' ? '#8b9296' : null, lb = gLabel(k);
+      g.font = (t === 'w' ? '500 22px ' : '600 22px ') + '"IBM Plex Sans",system-ui';
+      const w = g.measureText(lb).width + 22;
+      g.fillStyle = col || 'rgba(255,106,61,.14)'; g.beginPath(); g.roundRect(q.x - w / 2, q.y - 17, w, 34, 17); g.fill();
+      g.fillStyle = col ? '#fff' : ink; g.fillText(lb, q.x, q.y + 1);
+    }
+    if (k === gSel) { g.globalAlpha = 1; g.strokeStyle = '#ff6a3d'; g.lineWidth = 3; g.beginPath(); g.arc(q.x, q.y, 40, 0, 6.283); g.stroke(); }
+  }
+  g.globalAlpha = 1;
+  const info = $('#gInfo'); if (info && gSel) { const top = [...act].filter(([k]) => k !== gSel).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => `${(k[0] === 's' || k[0] === 'o') && !gLabel(k) ? (k[0] === 's' ? 'une forme' : 'un objet') : (k[0] === 's' ? 'la forme ' : k[0] === 'o' ? 'le dessin ' : '') + '« ' + escH(gLabel(k)) + ' »'} ${Math.round(v * 100)}`); info.innerHTML = `<b>${escH(gLabel(gSel) || (gSel[0] === 's' ? 'cette forme' : 'cet objet'))}</b> réveille : ${top.join(', ') || 'rien encore'}.`; }
+  else if (info) info.textContent = 'Aucun nœud choisi.';
+}
 function renderMemory() {
   if (!memDirty && performance.now() - memT < 3000) return;
   memDirty = false; memT = performance.now();
@@ -1830,7 +1924,7 @@ function renderMemory() {
     const wc = Object.entries(B.wc || {}).sort((a, b) => b[1] - a[1]).slice(0, 40), sw = Object.entries(B.sw || {}).sort((a, b) => b[1] - a[1]).slice(0, 30);
     const letters = [...'abcdefghijklmnopqrstuvwxyz'].map(c => [c, lmProbe(KI.get(c))]);
     if (!samples.length) samples = [sample(), sample(), sample()];
-    V.innerHTML = `<div><h3>toi, pour elle · ${(() => { const t = Array.from(B.AT.slice(0, B.vocab.length)).map((v, i) => [v, B.vocab[i]]).sort((a, b) => b[0] - a[0]).filter(x => x[0] > .05).slice(0, 3); return t.length ? t.map(([v, w]) => '« ' + escH(w) + ' » ' + v.toFixed(2)).join(', ') : 'pas encore de mot'; })()}</h3></div><div><h3>cortex du langage · ${NR} neurones (${NR0} à la naissance, ${NR_MAX} au plus)</h3></div><div><h3>mots entendus · ${B.vocab.length}/${NW} places</h3><div class="chips">${wc.length ? wc.map(([w, n]) => `<span>${escH(w)}<small>${n}</small></span>`).join('') : '<span>aucun</span>'}</div></div>
+    V.innerHTML = `<div><h3>toi, pour elle · ${(() => { const t = nbrs('t', 'w').map(([k, v]) => [v, B.vocab[nidx(k)]]).sort((a, b) => b[0] - a[0]).filter(x => x[0] > .05).slice(0, 3); return t.length ? t.map(([v, w]) => '« ' + escH(w) + ' » ' + v.toFixed(2)).join(', ') : 'pas encore de mot'; })()}</h3></div><div><h3>cortex du langage · ${NR} neurones (${NR0} à la naissance, ${NR_MAX} au plus)</h3></div><div><h3>mots entendus · ${B.vocab.length}/${NW} places</h3><div class="chips">${wc.length ? wc.map(([w, n]) => `<span>${escH(w)}<small>${n}</small></span>`).join('') : '<span>aucun</span>'}</div></div>
       <div><h3>mots qu'elle a dits elle-même</h3><div class="chips">${sw.length ? sw.map(([w, n]) => `<span style="color:var(--her)">${escH(w)}<small>${n}</small></span>`).join('') : '<span>aucun</span>'}</div></div>
       <div><h3>après chaque lettre, ce qu'elle attend · prédiction juste ${pct(st.accE)} (hasard ${pct(st.chE)})</h3><div class="big">${letters.map(([c, t]) => `<div title="${t.map(([k, v]) => (KEYS[k] === ' ' ? 'espace' : KEYS[k]) + ' ' + Math.round(v * 100) + ' %').join(', ')}"><b>${c}</b><span>${t.slice(0, 2).map(([k]) => KEYS[k] === ' ' ? '␣' : KEYS[k] === '⏎' ? '⏎' : KEYS[k]).join(' ')}</span></div>`).join('')}</div></div>
       <div><div class="hd" style="margin-bottom:4px"><h3 style="margin:0">ce qu'elle pourrait dire</h3><button id="bSample" style="min-height:26px;font-size:12px">Échantillonner</button></div><ul class="samples">${samples.map(x => `<li>${escH(x)}</li>`).join('')}</ul></div>`;
@@ -1845,6 +1939,10 @@ function renderMemory() {
         for (let k = 0; k < KD; k++) { const v = B.V1.W[f * KD + k] / m; g.fillStyle = v > 0 ? `rgba(255,106,61,${v})` : `rgba(60,60,60,${-v * .5})`; g.fillRect(f * 30 + 1 + (k % KP) * 4, 1 + (k / KP | 0) * 4, 4, 4); } } }
     { const el = $('#mvM'), top = sh.slice().sort((a, b) => B.useS[b[0]] - B.useS[a[0]]).slice(0, 12); el.innerHTML = top.length ? '' : '<span class="hint">aucun</span>';
       for (const [q, w] of top) { const f = document.createElement('figure'), c = document.createElement('canvas'); c.width = c.height = 128; f.appendChild(c); const g = c.getContext('2d'); g.strokeStyle = '#ff6a3d'; g.lineWidth = 6; g.lineCap = g.lineJoin = 'round'; const tr = motorTrace(oneHot(q)); g.beginPath(); tr.forEach(([x, y], i) => { const X = 64 + x * 90, Y = 64 + y * 90; i ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.stroke(); const b = document.createElement('b'); b.textContent = w; f.appendChild(b); el.appendChild(f); } }
+  } else if (memTab === 'liens') {
+    V.innerHTML = `<p class="hint">Sa mémoire associative : chaque chose qu'elle connaît est un nœud (mots, formes, objets, émotions, besoins, toi), reliée à ce qu'elle a vécu avec. Plus le trait est épais, plus le lien est fort. Clique un nœud pour voir ce qu'il réveille de proche en proche. ${graphOut().length} liens en tout ; ici les plus forts.</p><canvas id="gCv" width="1520" height="900" style="width:100%;aspect-ratio:1520/900;cursor:pointer;border:1px solid var(--line);border-radius:8px"></canvas><p class="hint" id="gInfo">${gSel ? '' : 'Aucun nœud choisi.'}</p>`;
+    drawGraph();
+    $('#gCv').onclick = e => { const c = $('#gCv'), r = c.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * c.width, y = (e.clientY - r.top) / r.height * c.height; let best = null, bd = 40; for (const [k, q] of gLay) { const d = Math.hypot(q.x - x, q.y - y); if (d < bd && gShown.has(k)) { bd = d; best = k; } } gSel = best === gSel ? null : best; drawGraph(); };
   } else if (memTab === 'miroir') {
     const kb = ROWS.map(row => `<div>${[...row].map(k => { const v = B.MI[KI.get(k) * K + KI.get(k)]; return `<b style="background:color-mix(in srgb,var(--her) ${Math.round(v * 100)}%,var(--soft))" title="${k} : ${Math.round(v * 100)} %">${k}</b>`; }).join('')}</div>`).join('');
     V.innerHTML = `<p class="hint">Système miroir : pour chaque touche, à quel point voir la touche déclenche le geste qui la produit. Appris en se voyant taper. Maîtrisées : ${pct(mirrorLevel())}.</p><div class="kb" id="memKb">${kb}</div>`;
@@ -1869,7 +1967,7 @@ const mirrorLevel = () => { let s = 0; for (let k = 0; k < K; k++) s += B.MI[k *
 const enc = (arr, sc) => { const q = new Int16Array(arr.length); for (let i = 0; i < arr.length; i++) q[i] = Math.max(-32767, Math.min(32767, Math.round(arr[i] * sc))); let s = ''; const u = new Uint8Array(q.buffer); for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
 const dec = (b, sc, n) => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); const q = new Int16Array(u.buffer), f = new Float32Array(n); for (let i = 0; i < n; i++) f[i] = q[i] / sc; return f; };
 function serialize() {
-  return { v: 2, fv: 4, V1: { W: enc(B.V1.W, 10000), n: Array.from(B.V1.n), drift: B.V1.drift }, nr: NR, dims: [NS, NO, NW], lmHist: B.lmHist, lmGrowN: B.lmGrowN, seed: B.seed, name: B.name, born: B.born, ticks: B.ticks, awake: B.awake, nights: B.nights, H: B.H, Wout: enc(B.Wout, 2000), MI: enc(B.MI, 30000), NK: enc(B.NK, 30000), P: enc(B.P, 30000), SP: enc(B.SP, 2000), bg: B.bg, wA: B.wA, wE: B.wE, wE2: B.wE2, drawSkill: B.drawSkill, freq: Array.from(B.freq), st: B.st, eps: B.eps.slice(-80).map(e => ({ who: e.who, txt: e.txt.slice(0, 120), tag: +e.tag.toFixed(2), n: e.n.map(x => +x.toFixed(2)), t: e.t, toy: e.toy })), wc: B.wc || {}, sw: B.sw || {}, journal: B.journal, chat: B.chat.slice(-40), dream: B.dream, words: [...userWords].slice(-300), PF: enc(B.PF, 10000), EX: B.EX, useS: Array.from(B.useS), seenS: B.seenS, seenO: B.seenO, seenW: B.seenW, lastCons: B.lastCons, savedAt: Date.now(), vocab: B.vocab, A: enc(B.A, 30000), cb: B.cb, dreamShapes: B.dreamShapes, objs: B.objs, AO: enc(B.AO, 30000), AT: enc(B.AT, 30000), AN: enc(B.AN, 30000), WQ: enc(B.WQ, 1000), WV: Array.from(B.WV), WG: B.WG, AE: B.AE ? enc(B.AE, 30000) : null, AES: enc(B.AES, 30000), DW: enc(B.DW, 1000), mot: B.mot, pl: B.pl };
+  return { v: 2, fv: 4, G: graphOut(), V1: { W: enc(B.V1.W, 10000), n: Array.from(B.V1.n), drift: B.V1.drift }, nr: NR, dims: [NS, NO, NW], lmHist: B.lmHist, lmGrowN: B.lmGrowN, seed: B.seed, name: B.name, born: B.born, ticks: B.ticks, awake: B.awake, nights: B.nights, H: B.H, Wout: enc(B.Wout, 2000), MI: enc(B.MI, 30000), NK: enc(B.NK, 30000), P: enc(B.P, 30000), SP: enc(B.SP, 2000), bg: B.bg, wA: B.wA, wE: B.wE, wE2: B.wE2, drawSkill: B.drawSkill, freq: Array.from(B.freq), st: B.st, eps: B.eps.slice(-80).map(e => ({ who: e.who, txt: e.txt.slice(0, 120), tag: +e.tag.toFixed(2), n: e.n.map(x => +x.toFixed(2)), t: e.t, toy: e.toy })), wc: B.wc || {}, sw: B.sw || {}, journal: B.journal, chat: B.chat.slice(-40), dream: B.dream, words: [...userWords].slice(-300), PF: enc(B.PF, 10000), EX: B.EX, useS: Array.from(B.useS), seenS: B.seenS, seenO: B.seenO, seenW: B.seenW, lastCons: B.lastCons, savedAt: Date.now(), vocab: B.vocab, cb: B.cb, dreamShapes: B.dreamShapes, objs: B.objs, WQ: enc(B.WQ, 1000), WV: Array.from(B.WV), WG: B.WG, DW: enc(B.DW, 1000), mot: B.mot, pl: B.pl };
 }
 function restore(d) {
   if (!d || d.v !== 2) return;
@@ -1889,14 +1987,21 @@ function restore(d) {
     const PS = dec(d.PS, 30000, oS * SH);
     for (let p = 0; p < oS; p++) { if (!d.useS[p]) continue; const pts = rasterPath(PS, p); if (pts.length > 2) B.EX[p] = normEx(pts); }
   }
-  if (d.useS) { B.useS = Float32Array.from(pad(d.useS, NS, 0)); B.vocab = d.vocab || []; B.A = grid(d.A, 30000, oS, oW, NS, NW); B.cb = d.cb; B.dreamShapes = d.dreamShapes || []; }
-  if (d.objs) { B.objs = d.objs; B.AO = grid(d.AO, 30000, oO, oW, NO, NW); }
-  B.AT = d.AT ? grid(d.AT, 30000, 1, oW, 1, NW) : new Float32Array(NW);
+  if (d.useS) { B.useS = Float32Array.from(pad(d.useS, NS, 0)); B.vocab = d.vocab || []; B.cb = d.cb; B.dreamShapes = d.dreamShapes || []; }
+  if (d.objs) B.objs = d.objs;
+  if (d.G) graphIn(d.G);
+  else {   // une mémoire d'avant le réseau de liens : chaque ancien tableau devient des liens
+    B.G = new Map(); const nV = B.vocab.length, put = (M, rows, kind, cols, item, stride = NW) => { if (!M) return; for (let r0 = 0; r0 < rows; r0++) for (let c = 0; c < cols; c++) { const v = M[r0 * stride + c]; if (v > .005) lset(kind + r0, item(c), v); } };
+    if (d.A) put(grid(d.A, 30000, oS, oW, NS, NW), NS, 's', nV, c => 'w' + c);
+    if (d.AO) put(grid(d.AO, 30000, oO, oW, NO, NW), B.objs.length, 'o', nV, c => 'w' + c);
+    if (d.AT) { const T = grid(d.AT, 30000, 1, oW, 1, NW); for (let c = 0; c < nV; c++) if (T[c] > .005) lset('t', 'w' + c, T[c]); }
+    if (d.AN) put(grid(d.AN, 30000, NEEDS.length, oW, NEEDS.length, NW), NEEDS.length, 'n', nV, c => 'w' + c);
+    if (d.AE) put(grid(d.AE, 30000, oO, EMO.length, NO, EMO.length), B.objs.length, 'o', EMO.length, c => 'e' + c, EMO.length);
+    if (d.AES) put(grid(d.AES, 30000, oS, EMO.length, NS, EMO.length), NS, 's', EMO.length, c => 'e' + c, EMO.length);
+    if (B.G.size) note(`Sa mémoire est devenue un réseau de liens : ${graphOut().length} liens`);
+  }
   B.DW = d.DW ? dec(d.DW, 1000, 2 * (MR + 1)) : new Float32Array(2 * (MR + 1)); B.mot = d.mot || { demo: 0, self: 0, replay: 0, skill: 0, cnt: [] }; B.mot.cnt = B.mot.cnt || [];
   if (!d.DW) motorReplay(Math.min(120, 3 * B.useS.filter(u => u).length));   // une mémoire d'avant le réseau moteur : il apprend d'abord en rejouant les formes qu'elle connaît
-  B.AE = d.AE ? grid(d.AE, 30000, oO, EMO.length, NO, EMO.length) : new Float32Array(NO * EMO.length);
-  B.AES = d.AES ? grid(d.AES, 30000, oS, EMO.length, NS, EMO.length) : new Float32Array(NS * EMO.length);
-  B.AN = d.AN ? grid(d.AN, 30000, NEEDS.length, oW, NEEDS.length, NW) : new Float32Array(NEEDS.length * NW);
   B.WQ = new Float32Array(NSI * NQ); if (d.WQ) { const o = dec(d.WQ, 1000, NSI * (oW + 1)); for (let q = 0; q < NSI; q++) { for (let i = 0; i < Math.min(oW, NW); i++) B.WQ[q * NQ + i] = o[q * (oW + 1) + i]; B.WQ[q * NQ + NW] = o[q * (oW + 1) + oW]; } }
   B.WV = Float32Array.from(d.WV || new Array(NSI).fill(0)); B.WG = d.WG || [1, 1, 1];
   B.bg = d.bg.map((w, i) => w.length < FEAT.length ? [...w, ...INNATE_BG[i].slice(w.length)] : w); while (B.bg.length < ACTS.length) B.bg.push(INNATE_BG[B.bg.length].slice());   // anciennes mémoires : l'envie de jouer arrive avec ses penchants de naissance
@@ -2056,7 +2161,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__journey = () => ({ B, save, face: () => ({ faceE, faceT, faceSeenT, faceRead }), faceReset: () => { faceRead = null; }, setMPASS: v => { MPASS = v; }, motorStatesX: g => motorStates(g), setMGT: v => { MGT = v; }, motorReplay, setMGS: v => { MGS = v; }, motorTrace, oneHot, normEx, motorLearn, wordForNeed, intentProbs, intentState, pendingI: () => pendingI, drawNow: () => { act = "dessiner"; actF = feats(); actT = B.ticks; startStroke(); }, herStrokes: () => strokes.filter(s => s.who === "elle").length, imag: () => imagine, KEYSx: KEYS, wordForToi, hugNow: () => $("#bHug").click(), emo: k => $(`#emo [data-e="${k}"]`).click(), serial: () => serialize(), grow, NRnow: () => NR, lmPredict, resStep, lmLearn, norm, KI, K, zeroR: () => { r = new Float32Array(NR); }, plan: () => pplan, tselZ, playNow: () => { act = "jouer"; actF = feats(); actT = B.ticks; startPlay(); }, setAct: a => { act = a; }, consolidate, catSim, seeObject, sleep: () => sleep(), describe, objSim, wordForObj, objFor, finalizeGroup, wordFor, shapeFor, geom, feat, seeShape, retina, v1Code, faceStrokes, wordForActs, fastForward, needs: needs(), act, asleep, gw, typing, echo, userKey, sendUser: t => { inp.value = t; sendUser(); }, feed: () => $('#bFeed').click(), tick, mirrorLevel });
+window.__journey = () => ({ B, save, face: () => ({ faceE, faceT, faceSeenT, faceRead }), faceReset: () => { faceRead = null; }, setMPASS: v => { MPASS = v; }, motorStatesX: g => motorStates(g), setMGT: v => { MGT = v; }, motorReplay, setMGS: v => { MGS = v; }, motorTrace, oneHot, normEx, motorLearn, wordForNeed, intentProbs, intentState, pendingI: () => pendingI, drawNow: () => { act = "dessiner"; actF = feats(); actT = B.ticks; startStroke(); }, herStrokes: () => strokes.filter(s => s.who === "elle").length, imag: () => imagine, KEYSx: KEYS, wordForToi, hugNow: () => $("#bHug").click(), emo: k => $(`#emo [data-e="${k}"]`).click(), serial: () => serialize(), grow, NRnow: () => NR, lmPredict, resStep, lmLearn, norm, KI, K, zeroR: () => { r = new Float32Array(NR); }, plan: () => pplan, tselZ, playNow: () => { act = "jouer"; actF = feats(); actT = B.ticks; startPlay(); }, setAct: a => { act = a; }, consolidate, catSim, seeObject, sleep: () => sleep(), describe, objSim, wordForObj, objFor, finalizeGroup, wordFor, shapeFor, geom, feat, seeShape, retina, v1Code, faceStrokes, spread, graphPick: k => { gSel = k; drawGraph(); }, wordForActs, fastForward, needs: needs(), act, asleep, gw, typing, echo, userKey, sendUser: t => { inp.value = t; sendUser(); }, feed: () => $('#bFeed').click(), tick, mirrorLevel });
 }
 </script>
 </body></html>
