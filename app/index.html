@@ -173,7 +173,7 @@ details.pn:not([open])>summary{margin-bottom:0}
 .dlg h2,#dlg h2{font-size:15px}.dlg p,#dlg p{margin:0}
 </style>
 <div id="dlg2" class="dlg"><div class="pn"><h2>Importer cette mémoire</h2><p id="dlg2Txt"></p><div class="row" style="justify-content:flex-end"><button id="d2No">Annuler</button><button id="d2Yes" style="background:var(--her);border-color:var(--her);color:#fff">Importer</button></div></div></div>
-<div id="dlg"><div class="pn"><h2>Réinitialiser</h2><p>L'instance actuelle et tout ce qu'elle a appris seront effacés. Une nouvelle instance naîtra.</p><div class="row" style="justify-content:flex-end"><button id="dNo">Annuler</button><button id="dYes" style="background:var(--her);border-color:var(--her);color:#fff">Réinitialiser</button></div></div></div>
+<div id="dlg"><div class="pn"><h2>Réinitialiser</h2><p>L'instance actuelle et tout ce qu'elle a appris seront effacés. Une nouvelle instance naîtra.</p><label for="dName" style="font-size:13px;color:var(--mute)">Nom de la nouvelle instance</label><input id="dName" maxlength="24" autocomplete="off" spellcheck="false" style="font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--soft);color:var(--ink)"><div class="row" style="justify-content:flex-end"><button id="dNo">Annuler</button><button id="dYes" style="background:var(--her);border-color:var(--her);color:#fff">Réinitialiser</button></div></div></div>
 
 <script>
 {
@@ -2008,7 +2008,8 @@ $('#d2Yes').onclick = () => {
 
 /* ---------- commandes ---------- */
 $('#bSpeed').onclick = e => { speed = speed === 1 ? 10 : 1; e.target.textContent = '×' + speed; };
-$('#bNew').onclick = () => $('#dlg').classList.add('on');
+$('#bNew').onclick = () => { $('#dlg').classList.add('on'); const n = $('#dName'); n.value = B.name; n.focus(); n.select(); };
+$('#dName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#dYes').click(); } else if (e.key === 'Escape') $('#dNo').click(); });
 /* ---------- nom du sujet : une étiquette pour toi, elle ne le connaît que si tu le lui dis ---------- */
 function showName() { $('#bName').textContent = B.name; document.querySelectorAll('.subjName').forEach(e => e.textContent = B.name); }
 $('#bName').onclick = () => {
@@ -2027,7 +2028,7 @@ $('#bName').onclick = () => {
 };
 if (typeof B !== "undefined" && B) showName();
 $('#dNo').onclick = () => $('#dlg').classList.remove('on');
-$('#dYes').onclick = () => { $('#dlg').classList.remove('on'); born((Math.random() * 2 ** 31) | 0); $('#log').innerHTML = ''; strokes.length = 0; stream = []; userWords = new Set(); asleep = false; typing = null; stroke = null; echo = null; canvasDirty = true; save(); };
+$('#dYes').onclick = () => { $('#dlg').classList.remove('on'); const nm = $('#dName').value.trim().slice(0, 24); born((Math.random() * 2 ** 31) | 0); if (nm) B.name = nm; showName(); $('#log').innerHTML = ''; strokes.length = 0; stream = []; userWords = new Set(); asleep = false; typing = null; stroke = null; echo = null; canvasDirty = true; save(); };
 
 born((Math.random() * 2 ** 31) | 0);
 started = true;
