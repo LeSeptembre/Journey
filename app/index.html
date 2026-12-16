@@ -826,7 +826,7 @@ function typeTick() {
   let dn = 0; for (let j = 1; j < 5; j++) if (n[j] > n[dn]) dn = j;
   for (let k = 0; k < K; k++) logit[k] = lmW * Math.log(p[k] + 1e-4) + 3 * B.NK[dn * K + k] * n[dn];
   if (echo && echo.ptr < echo.s.length) {   // imitation : le système miroir traduit ta touche vue en geste
-    const t = KI.get(echo.s[echo.ptr]); for (let k = 0; k < K; k++) logit[k] += 7 * B.MI[t * K + k] * (.5 + H.thermo) * (echo.str || 1);
+    const t = KI.get(echo.s[echo.ptr]); for (let k = 0; k < K; k++) logit[k] += 7 * B.MI[t * K + k] * (echo.toi || echo.need !== undefined ? 1.3 : .5 + H.thermo) * (echo.str || 1);   // un mot voulu (t'appeler, demander) se dit avec plus d'application qu'un simple écho
     regs.MI = Math.max(regs.MI, B.MI[t * K + t]);
   }
   const recent = typing.keys.slice(-5);   // adaptation neuronale : un geste qui vient d'être répété perd de sa force
