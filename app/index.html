@@ -82,6 +82,7 @@ details.pn:not([open])>summary{margin-bottom:0}
 .emo i{width:7px;height:7px;border-radius:50%;background:var(--c)}
 #in{width:100%;font:14px "IBM Plex Sans",sans-serif;padding:9px 11px;border-radius:7px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 #pad{width:100%;aspect-ratio:4/3;border-radius:7px;background:#fbfbf8;touch-action:none;display:block;cursor:crosshair;border:1px solid var(--line)}
+#face{width:44px;height:44px;margin-left:auto;transition:opacity .6s}#face.away{opacity:.18}
 #play{width:100%;aspect-ratio:4/3;border-radius:7px;background:#fbfbf8;touch-action:none;display:block;cursor:grab;border:1px solid var(--line)}#play.hold{cursor:grabbing}#pad[hidden],#play[hidden],#bClear[hidden],#bTidy[hidden],#bScr[hidden],#bVit[hidden],#playLegend[hidden]{display:none}#bScr[aria-pressed=true],#bVit[aria-pressed=true]{background:var(--soft)}
 .seg{display:flex;gap:4px}.hd .seg{margin:0}.seg button{min-height:28px;font-size:12px;display:inline-flex;align-items:center;gap:6px}.seg i{width:6px;height:6px;border-radius:50%;background:var(--her);visibility:hidden}.seg i.on{visibility:visible}
 .legend{display:flex;gap:12px;font:11px var(--mono);color:var(--mute)}.legend i{display:inline-block;width:10px;height:2px;vertical-align:middle;margin-right:5px}
@@ -96,7 +97,7 @@ details.pn:not([open])>summary{margin-bottom:0}
 #kbE b.on{background:var(--her);color:#fff;border-color:var(--her);transition:none}
 </style>
 <div class="duo o2">
-<section class="pn"><div class="hd"><h2>Conversation</h2><span class="hint" title="Elle perçoit chaque touche pressée, puis le message entier à l'envoi">touche par touche</span></div>
+<section class="pn"><div class="hd"><h2>Conversation</h2><span class="hint" title="Elle perçoit chaque touche pressée, puis le message entier à l'envoi">touche par touche</span><canvas id="face" width="88" height="88" title="Ton visage, tel qu’elle le voit quand tu lui parles" aria-label="Ton visage"></canvas></div>
 <div id="log"></div>
 <div class="emo" id="emo" aria-label="Émotions"></div>
 <input id="in" autocomplete="off" placeholder="Message" aria-label="Message">
@@ -225,6 +226,7 @@ function born(seed) {
     dreamShapes: [],
     objs: [], AO: new Float32Array(NO * NW),            // objets : parties et relations, et les mots qui vont avec un objet entier
     DW: new Float32Array(2 * (MR + 1)), mot: { demo: 0, self: 0, replay: 0, skill: 0, cnt: [] },   // cortex moteur du dessin : ses lectures apprises
+    AE: new Float32Array(NO * EMO.length),              // ce que chaque objet vu (ton visage, surtout) lui fait ressentir
     AT: new Float32Array(NW),                           // toi, comme quelqu'un : les mots qui vont avec ta présence auprès d'elle
     AN: new Float32Array(NEEDS.length * NW),            // pour chaque besoin, les mots entendus juste avant qu'il soit soulagé
     st: { heard: 0, said: 0, hits: 0, lmN: 0, accE: 0, chE: 0, agE: .5, spE: 0, spBase: 0, confC: .5, confW: .5, ign: 0, body: 0, rewards: 0, forgot: 0, imit: 0, mergedS: 0, mergedO: 0, recycled: 0, faded: 0 },
@@ -407,6 +409,61 @@ function hug(amount) {
   careMoment();
 }
 $('#bHug').onclick = () => { hug(.15); social(); sys('câlin'); };
+/* ---------- ton visage : un dessin simple (rond, yeux, bouche) qui change avec les émotions que tu lui envoies.
+   Elle n'a aucun détecteur de visage inné : sa vision le voit comme un objet parmi d'autres, et elle apprend
+   peu à peu quelle émotion va avec quelle expression (AE). Ensuite, ton visage seul suffit à la toucher un peu. */
+let faceInk = '', faceDrawn = '', faceE = -1, faceT = -1e9, faceSeenT = -1e9, faceLastE = -2, emoSentT = -1e9, emoSentJ = -1;
+function faceStrokes(e) {   // en coordonnées unitaires (centre 0,0, rayon 1), y vers le bas
+  const arc = (cx, cy, rx, ry, a0, a1, n = 16) => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + (a1 - a0) * i / n; return [cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]; });
+  const line = (a, b) => Array.from({ length: 9 }, (_, i) => [a[0] + (b[0] - a[0]) * i / 8, a[1] + (b[1] - a[1]) * i / 8]);
+  const k = e >= 0 ? EMO[e][0] : 'neutre', head = arc(0, 0, 1, 1, 0, 6.283, 32);
+  const eyes = k === 'tendresse' ? [arc(-.36, -.22, .14, .1, 3.3, 6.1, 8), arc(.36, -.22, .14, .1, 3.3, 6.1, 8)]
+    : k === 'surprise' || k === 'peur' ? [arc(-.36, -.25, .13, .16, 0, 6.283, 10), arc(.36, -.25, .13, .16, 0, 6.283, 10)]
+    : [arc(-.36, -.25, .07, .08, 0, 6.283, 8), arc(.36, -.25, .07, .08, 0, 6.283, 8)];
+  const mouth = k === 'joie' ? arc(0, .1, .48, .38, .35, 2.79) : k === 'tendresse' ? arc(0, .2, .3, .2, .4, 2.74)
+    : k === 'tristesse' ? arc(0, .72, .42, .3, 3.6, 5.82) : k === 'colere' ? [[-.36, .5], [-.18, .4], [0, .5], [.18, .4], [.36, .5]].flatMap((q, i, A) => i ? line(A[i - 1], q).slice(1) : [q])
+    : k === 'peur' ? Array.from({ length: 17 }, (_, i) => [-.34 + .68 * i / 16, .46 + .06 * Math.sin(i / 16 * 4 * Math.PI)]) : k === 'surprise' ? arc(0, .45, .18, .22, 0, 6.283, 12) : line([-.28, .42], [.28, .42]);
+  const extra = k === 'tristesse' ? [arc(-.4, .02, .06, .1, 0, 6.283, 8)] : [];   // une larme
+  const brows = k === 'colere' ? [line([-.55, -.55], [-.2, -.42]), line([.55, -.55], [.2, -.42])]
+    : k === 'tristesse' ? [line([-.55, -.45], [-.2, -.58]), line([.55, -.45], [.2, -.58])]
+    : k === 'peur' || k === 'surprise' ? [arc(-.36, -.5, .18, .1, 3.5, 5.9, 8), arc(.36, -.5, .18, .1, 3.5, 5.9, 8)] : [];
+  return [head, ...eyes, mouth, ...brows, ...extra];
+}
+function drawFace() {
+  const c = $('#face'), g = c.getContext('2d'), here = B.ticks - faceT < 600, key = faceE + ':' + here;
+  if (key === faceDrawn) return; faceDrawn = key;
+  c.classList.toggle('away', !here);
+  g.clearRect(0, 0, 88, 88); g.strokeStyle = faceInk || (faceInk = getComputedStyle(document.body).getPropertyValue('--ink').trim() || '#1d2424'); g.lineWidth = 3.2; g.lineCap = g.lineJoin = 'round';
+  for (const st of faceStrokes(faceE)) { g.beginPath(); st.forEach(([x, y], i) => i ? g.lineTo(44 + x * 36, 44 + y * 36) : g.moveTo(44 + x * 36, 44 + y * 36)); g.stroke(); }
+}
+function seeFace() {   // elle te regarde : ton visage passe par sa voie ventrale comme un dessin en plusieurs traits
+  if (asleep || B.ticks - faceSeenT < 30) return; faceSeenT = B.ticks;
+  const strokes = faceStrokes(faceE).map(st => st.map(([x, y]) => [.5 + x * .12, .5 + y * .16])).map(pts => ({ pts, ...seeShape(pts, 'monde') })).filter(x => x.p >= 0);
+  if (strokes.length < 2) return;
+  const res = seeObject(describe(strokes), 'monde'); if (res.o < 0) return;
+  const o = res.o; B.AE = B.AE || new Float32Array(NO * EMO.length);
+  const sent = B.ticks - emoSentT < 80 ? emoSentJ : -1;
+  if (sent >= 0) {   // l'émotion que tu viens d'envoyer s'attache à ce visage, en compétition avec les autres émotions
+    const lr = .25 * (.3 + B.H.mnemo);
+    for (let j = 0; j < EMO.length; j++) { const q = o * EMO.length + j; B.AE[q] += j === sent ? lr * (1 - B.AE[q]) : -lr * .5 * B.AE[q]; }
+  } else {   // ton visage sans émotion envoyée : ce qu'elle y lit la touche un peu
+    let bj = -1, bv = .35; for (let j = 0; j < EMO.length; j++) if (B.AE[o * EMO.length + j] > bv) { bv = B.AE[o * EMO.length + j]; bj = j; }
+    if (bj >= 0) {
+      const k = EMO[bj][0];
+      for (const [h, v] of Object.entries(EFFECT[k])) B.H[h] = h === 'da' ? clamp(B.H[h] + v * .35 * bv, -1, 1) : clamp(B.H[h] + v * .35 * bv);
+      emoT[bj] = Math.max(emoT[bj], .5 * bv); regs.AMY = Math.max(regs.AMY, .6);
+      cands.push({ src: 6, label: `ton visage : ${EMO[bj][1].replace(/^de (la |l’)?/, '')}`, s: .55 + .3 * bv });
+      B.st.faceRead = (B.st.faceRead || 0) + 1; once('visage-' + k, `A lu ${EMO[bj][1]} sur ton visage sans que tu l’envoies`);
+    }
+  }
+  once('visage', 'A vu ton visage pour la première fois');
+}
+function faceTick() {   // tu lui parles : elle voit ton visage ; il garde ta dernière expression un moment, puis redevient neutre
+  if (lastUserT !== faceT && B.ticks - lastUserT < 2) faceT = lastUserT;
+  if (faceE >= 0 && B.ticks - emoSentT > 600) faceE = -1;
+  const here = B.ticks - faceT < 600;
+  if (here && (faceE !== faceLastE || B.ticks - faceSeenT > 300) && B.ticks - lastUserT < 20) { faceLastE = faceE; seeFace(); }
+}
 const EFFECT = {   // contagion émotionnelle : ce que ton émotion fait à ses hormones
   joie: { da: .3, thermo: .08, rheo: -.05 }, tendresse: { thermo: .15, rheo: -.15 }, tristesse: { thermo: .03, rheo: .05, acedine: .1, neo: -.05 },
   colere: { rheo: .25, thermo: -.05 }, peur: { rheo: .2, neo: .1 }, surprise: { neo: .3, da: .05 } };
@@ -414,7 +471,7 @@ $('#emo').innerHTML = EMO.map(([k, l, c]) => `<button data-e="${k}" style="--c:$
 $('#emo').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const j = EMO.findIndex(x => x[0] === b.dataset.e), [k, l] = EMO[j];
-  emoT.fill(0); emoT[j] = 1; emoFlash = { c: EMO[j][2], t: performance.now() };
+  emoT.fill(0); emoT[j] = 1; emoFlash = { c: EMO[j][2], t: performance.now() }; faceE = j; emoSentT = B.ticks; emoSentJ = j;
   for (const [h, v] of Object.entries(EFFECT[k])) B.H[h] = h === 'da' ? clamp(B.H[h] + v, -1, 1) : clamp(B.H[h] + v);
   regs.AMY = 1; lastUserT = B.ticks; B.st.emo = (B.st.emo || 0) + 1; careMoment();
   sys('émotion : ' + k.replace('colere', 'colère')); cands.push({ src: 6, label: 'ta ' + (l.replace(/^de (la |l’)?/, '')), s: .9 });
@@ -747,7 +804,7 @@ function seeObject(parts, who) {
   if (bs < .55 && who !== 'elle') {
     let i = -1;
     if (B.objs.length < NO) { B.objs.push({ parts, use: 1 }); i = B.objs.length - 1; }
-    else { i = victimObj(); if (i >= 0) { B.objs[i] = { parts, use: 1 }; B.AO.fill(0, i * NW, i * NW + NW); B.st.recycled++; } }
+    else { i = victimObj(); if (i >= 0) { B.objs[i] = { parts, use: 1 }; B.AO.fill(0, i * NW, i * NW + NW); B.AE.fill(0, i * EMO.length, (i + 1) * EMO.length); B.st.recycled++; } }
     if (i >= 0) { B.seenO[i] = B.ticks; act.fill(0); act[i] = 1; return { o: i, act, novel: true }; }
   }
   if (best < 0) return { o: -1, act };
@@ -805,7 +862,8 @@ function mergeShape(a, b) {   // b rejoint a : le prototype se déplace vers b s
 function mergeObj(a, b) {   // b rejoint a, puis sa place est rendue (a peut être avant ou après b)
   for (let i = 0; i < NW; i++) { const x = B.AO[a * NW + i], y = B.AO[b * NW + i]; B.AO[a * NW + i] = 1 - (1 - x) * (1 - y); }
   B.objs[a].use += B.objs[b].use; B.seenO[a] = Math.max(B.seenO[a] ?? 0, B.seenO[b] ?? 0);
-  B.objs.splice(b, 1); B.seenO.splice(b, 1); B.AO.copyWithin(b * NW, (b + 1) * NW); B.AO.fill(0, (NO - 1) * NW);
+  for (let j = 0; j < EMO.length; j++) B.AE[a * EMO.length + j] = Math.max(B.AE[a * EMO.length + j], B.AE[b * EMO.length + j]);
+  B.objs.splice(b, 1); B.seenO.splice(b, 1); B.AO.copyWithin(b * NW, (b + 1) * NW); B.AO.fill(0, (NO - 1) * NW); B.AE.copyWithin(b * EMO.length, (b + 1) * EMO.length); B.AE.fill(0, (NO - 1) * EMO.length);
 }
 // deux catégories fusionnent quand elles se ressemblent assez, sauf si tu leur as donné des noms différents (les mots séparent les concepts)
 const canMerge = (sim, wa, wb) => sim >= MERGE && !(wa && wb && wa !== wb);
@@ -1502,7 +1560,7 @@ function tick() {
     if (act === 'dessiner') strokeTick();
     if (act === 'écouter' && dur === 25) reward(0, 'écouter', actF);
   }
-  playTick();
+  playTick(); faceTick();
   if (lastUserT !== prevUserT) { if (lastUserT - prevUserT > 600) arrival(); prevUserT = lastUserT; }
   if (grp && B.ticks - grp.tEnd > 25) finalizeGroup();
   if (visDirty && ++sinceVis > 5) { sinceVis = 0; visDirty = false; see(); }
@@ -1669,7 +1727,7 @@ const mirrorLevel = () => { let s = 0; for (let k = 0; k < K; k++) s += B.MI[k *
 const enc = (arr, sc) => { const q = new Int16Array(arr.length); for (let i = 0; i < arr.length; i++) q[i] = Math.max(-32767, Math.min(32767, Math.round(arr[i] * sc))); let s = ''; const u = new Uint8Array(q.buffer); for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
 const dec = (b, sc, n) => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); const q = new Int16Array(u.buffer), f = new Float32Array(n); for (let i = 0; i < n; i++) f[i] = q[i] / sc; return f; };
 function serialize() {
-  return { v: 2, fv: 3, nr: NR, dims: [NS, NO, NW], lmHist: B.lmHist, lmGrowN: B.lmGrowN, seed: B.seed, name: B.name, born: B.born, ticks: B.ticks, awake: B.awake, nights: B.nights, H: B.H, Wout: enc(B.Wout, 2000), MI: enc(B.MI, 30000), NK: enc(B.NK, 30000), P: enc(B.P, 30000), SP: enc(B.SP, 2000), bg: B.bg, wA: B.wA, wE: B.wE, wE2: B.wE2, drawSkill: B.drawSkill, freq: Array.from(B.freq), st: B.st, eps: B.eps.slice(-80).map(e => ({ who: e.who, txt: e.txt.slice(0, 120), tag: +e.tag.toFixed(2), n: e.n.map(x => +x.toFixed(2)), t: e.t, toy: e.toy })), wc: B.wc || {}, sw: B.sw || {}, journal: B.journal, chat: B.chat.slice(-40), dream: B.dream, words: [...userWords].slice(-300), PF: enc(B.PF, 10000), EX: B.EX, useS: Array.from(B.useS), seenS: B.seenS, seenO: B.seenO, seenW: B.seenW, lastCons: B.lastCons, savedAt: Date.now(), vocab: B.vocab, A: enc(B.A, 30000), cb: B.cb, dreamShapes: B.dreamShapes, objs: B.objs, AO: enc(B.AO, 30000), AT: enc(B.AT, 30000), AN: enc(B.AN, 30000), DW: enc(B.DW, 1000), mot: B.mot, pl: B.pl };
+  return { v: 2, fv: 3, nr: NR, dims: [NS, NO, NW], lmHist: B.lmHist, lmGrowN: B.lmGrowN, seed: B.seed, name: B.name, born: B.born, ticks: B.ticks, awake: B.awake, nights: B.nights, H: B.H, Wout: enc(B.Wout, 2000), MI: enc(B.MI, 30000), NK: enc(B.NK, 30000), P: enc(B.P, 30000), SP: enc(B.SP, 2000), bg: B.bg, wA: B.wA, wE: B.wE, wE2: B.wE2, drawSkill: B.drawSkill, freq: Array.from(B.freq), st: B.st, eps: B.eps.slice(-80).map(e => ({ who: e.who, txt: e.txt.slice(0, 120), tag: +e.tag.toFixed(2), n: e.n.map(x => +x.toFixed(2)), t: e.t, toy: e.toy })), wc: B.wc || {}, sw: B.sw || {}, journal: B.journal, chat: B.chat.slice(-40), dream: B.dream, words: [...userWords].slice(-300), PF: enc(B.PF, 10000), EX: B.EX, useS: Array.from(B.useS), seenS: B.seenS, seenO: B.seenO, seenW: B.seenW, lastCons: B.lastCons, savedAt: Date.now(), vocab: B.vocab, A: enc(B.A, 30000), cb: B.cb, dreamShapes: B.dreamShapes, objs: B.objs, AO: enc(B.AO, 30000), AT: enc(B.AT, 30000), AN: enc(B.AN, 30000), AE: B.AE ? enc(B.AE, 30000) : null, DW: enc(B.DW, 1000), mot: B.mot, pl: B.pl };
 }
 function restore(d) {
   if (!d || d.v !== 2) return;
@@ -1693,6 +1751,7 @@ function restore(d) {
   B.AT = d.AT ? grid(d.AT, 30000, 1, oW, 1, NW) : new Float32Array(NW);
   B.DW = d.DW ? dec(d.DW, 1000, 2 * (MR + 1)) : new Float32Array(2 * (MR + 1)); B.mot = d.mot || { demo: 0, self: 0, replay: 0, skill: 0, cnt: [] }; B.mot.cnt = B.mot.cnt || [];
   if (!d.DW) motorReplay(Math.min(120, 3 * B.useS.filter(u => u).length));   // une mémoire d'avant le réseau moteur : il apprend d'abord en rejouant les formes qu'elle connaît
+  B.AE = d.AE ? grid(d.AE, 30000, oO, EMO.length, NO, EMO.length) : new Float32Array(NO * EMO.length);
   B.AN = d.AN ? grid(d.AN, 30000, NEEDS.length, oW, NEEDS.length, NW) : new Float32Array(NEEDS.length * NW);
   B.bg = d.bg.map((w, i) => w.length < FEAT.length ? [...w, ...INNATE_BG[i].slice(w.length)] : w); while (B.bg.length < ACTS.length) B.bg.push(INNATE_BG[B.bg.length].slice());   // anciennes mémoires : l'envie de jouer arrive avec ses penchants de naissance
   B.pl = d.pl || newPlay(B.seed); B.pl.hold = -1; B.pl.net = B.pl.net || newPlayNet();   // une mémoire d'avant le réseau du jeu : ses gestes repartent de zéro, ce qu'elle sait des jouets reste
@@ -1845,12 +1904,12 @@ function frame(now) {
   const dt = Math.min(250, now - last); last = now;
   drawAv(now / 1000);
   if (canvasDirty) { canvasDirty = false; drawPad(); }
-  drawPlay();
+  drawPlay(); drawFace();
   sideAcc += dt; if (sideAcc > 250) { sideAcc = 0; side(); }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__journey = () => ({ B, save, setMPASS: v => { MPASS = v; }, motorStatesX: g => motorStates(g), setMGT: v => { MGT = v; }, motorReplay, setMGS: v => { MGS = v; }, motorTrace, oneHot, normEx, motorLearn, wordForNeed, drawNow: () => { act = "dessiner"; actF = feats(); actT = B.ticks; startStroke(); }, herStrokes: () => strokes.filter(s => s.who === "elle").length, imag: () => imagine, KEYSx: KEYS, wordForToi, hugNow: () => $("#bHug").click(), emo: k => $(`#emo [data-e="${k}"]`).click(), serial: () => serialize(), grow, NRnow: () => NR, lmPredict, resStep, lmLearn, norm, KI, K, zeroR: () => { r = new Float32Array(NR); }, plan: () => pplan, playNow: () => { act = "jouer"; actF = feats(); actT = B.ticks; startPlay(); }, setAct: a => { act = a; }, consolidate, catSim, seeObject, sleep: () => sleep(), describe, objSim, wordForObj, objFor, finalizeGroup, wordFor, shapeFor, geom, feat, seeShape, wordForActs, fastForward, needs: needs(), act, asleep, gw, typing, echo, userKey, sendUser: t => { inp.value = t; sendUser(); }, feed: () => $('#bFeed').click(), tick, mirrorLevel });
+window.__journey = () => ({ B, save, face: () => ({ faceE, faceT, faceSeenT }), setMPASS: v => { MPASS = v; }, motorStatesX: g => motorStates(g), setMGT: v => { MGT = v; }, motorReplay, setMGS: v => { MGS = v; }, motorTrace, oneHot, normEx, motorLearn, wordForNeed, drawNow: () => { act = "dessiner"; actF = feats(); actT = B.ticks; startStroke(); }, herStrokes: () => strokes.filter(s => s.who === "elle").length, imag: () => imagine, KEYSx: KEYS, wordForToi, hugNow: () => $("#bHug").click(), emo: k => $(`#emo [data-e="${k}"]`).click(), serial: () => serialize(), grow, NRnow: () => NR, lmPredict, resStep, lmLearn, norm, KI, K, zeroR: () => { r = new Float32Array(NR); }, plan: () => pplan, playNow: () => { act = "jouer"; actF = feats(); actT = B.ticks; startPlay(); }, setAct: a => { act = a; }, consolidate, catSim, seeObject, sleep: () => sleep(), describe, objSim, wordForObj, objFor, finalizeGroup, wordFor, shapeFor, geom, feat, seeShape, wordForActs, fastForward, needs: needs(), act, asleep, gw, typing, echo, userKey, sendUser: t => { inp.value = t; sendUser(); }, feed: () => $('#bFeed').click(), tick, mirrorLevel });
 }
 </script>
 </body></html>
