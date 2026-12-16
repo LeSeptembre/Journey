@@ -368,7 +368,7 @@ function sendUser() {
   for (const w of txt.toLowerCase().split(/[^\p{L}']+/u)) if (w.length >= 3) {
     userWords.add(w); B.wc = B.wc || {}; B.wc[w] = (B.wc[w] || 0) + 1;
     const i = vocabIdx(w); if (i < 0) continue;
-    for (const sh of recentShapes) if (B.ticks - sh.t < 80) (sh.kind === 'obj' ? assocO : assoc)(sh.act, i);   // une forme ou un objet vu autour du mot
+    for (const sh of recentShapes) { const w = near8(B.ticks - sh.t); if (w) (sh.kind === 'obj' ? assocO : assoc)(sh.act, i, w); }   // une forme ou un objet vu autour du mot
     recentWords.push({ i, t: B.ticks });
     const sf = shapeFor(i), of = objFor(i);
     if (of && of.s > .25 && (!sf || of.s >= sf.s)) { imagine = { kind: 'obj', o: of.o, w, t: B.ticks }; cands.push({ src: 2, label: `« ${w} » lui fait imaginer un objet`, s: .75 }); regs.TE = 1; regs.PF = 1; }
@@ -535,7 +535,21 @@ function vocabIdx(w) {
   if (i >= 0) B.seenW[i] = B.ticks;
   return i;
 }
-function assoc(act, i) { const em = 1 + .8 * regs.AMY; for (let p = 0; p < NS; p++) { if (act[p] < .2) continue; const j = p * NW + i; B.A[j] += .25 * (.3 + B.H.mnemo) * em * act[p] * (1 - B.A[j]); B.A[j] = Math.min(1, B.A[j]); } regs.TE = 1; assocDirty = true; }
+// un mot et une forme perçus ensemble se renforcent ; les autres mots de cette forme reculent (inhibition latérale)
+// et ce mot recule un peu sur les formes absentes à ce moment : chaque mot finit par aller là où il revient le plus souvent
+function compete(M, rows, act, i, w) {
+  const lr = .25 * (.3 + B.H.mnemo) * (1 + .8 * regs.AMY) * w;
+  for (let p = 0; p < rows; p++) {
+    const j = p * NW + i;
+    if (act[p] >= .2) {
+      const a = Math.min(1, lr * act[p]); M[j] += a * (1 - M[j]);
+      for (let v = 0; v < B.vocab.length; v++) { const k = p * NW + v; if (v !== i && M[k]) M[k] *= 1 - .6 * a; }
+    } else if (M[j]) M[j] *= 1 - .15 * lr;
+  }
+}
+// plus le mot et la forme sont proches dans le temps, plus le lien compte (constante de 3,5 s, sur une fenêtre de 8 s)
+const near8 = dt => dt < 80 ? Math.exp(-dt / 35) : 0;
+function assoc(act, i, w = 1) { compete(B.A, NS, act, i, w); regs.TE = 1; assocDirty = true; }
 function wordForActs(act) {   // un mot évoqué par toutes les catégories actives, chacune selon sa ressemblance
   let best = null, bs = 0, bp = -1;
   for (let p = 0; p < NS; p++) { if (act[p] < .2) continue; const wf = wordFor(p); if (wf && act[p] * wf.s > bs) { bs = act[p] * wf.s; best = wf.w; bp = p; } }
@@ -594,7 +608,7 @@ function finalizeGroup() {
 }
 function unitShape(st) {   // une forme seule : les mots vont à la forme
   const { p, act } = st;
-  for (const w of recentWords) if (B.ticks - w.t < 80) assoc(act, w.i);
+  for (const w of recentWords) { const k = near8(B.ticks - w.t); if (k) assoc(act, w.i, k); }
   recentShapes.push({ kind: 'shape', act, t: B.ticks });
   B.lastUserUnit = { kind: 'shape', strokes: [st.pts] };
   const wf = wordForActs(act);
@@ -637,14 +651,14 @@ function seeObject(parts, who) {
 function unitObject(list) {   // un objet : les mots vont à l'objet entier, pas à ses parties
   const parts = describe(list), { o, act, novel } = seeObject(parts, 'toi');
   once('obj1', 'A vu pour la première fois un dessin fait de plusieurs traits comme un seul objet');
-  for (const w of recentWords) if (B.ticks - w.t < 80) assocO(act, w.i);
+  for (const w of recentWords) { const k = near8(B.ticks - w.t); if (k) assocO(act, w.i, k); }
   recentShapes.push({ kind: 'obj', act, t: B.ticks });
   B.lastUserUnit = { kind: 'obj', strokes: list.map(x => x.pts), parts };
   const wf = wordForObj(act);
   if (wf && wf.s > .1) { evoke = { w: wf.w, o, t: B.ticks, s: wf.s }; cands.push({ src: 2, label: wf.s > .25 ? `ton dessin lui évoque « ${wf.w} »` : `ton dessin ressemble un peu à « ${wf.w} »`, s: .5 + wf.s }); regs.TE = 1; }
   else cands.push({ src: 2, label: novel ? `un objet nouveau, en ${list.length} parties` : 'un objet qu’elle connaît', s: .6 });
 }
-function assocO(act, i) { const em = 1 + .8 * regs.AMY; for (let o = 0; o < NO; o++) { if (act[o] < .2) continue; const j = o * NW + i; B.AO[j] += .25 * (.3 + B.H.mnemo) * em * act[o] * (1 - B.AO[j]); B.AO[j] = Math.min(1, B.AO[j]); } regs.TE = 1; assocDirty = true; }
+function assocO(act, i, w = 1) { compete(B.AO, NO, act, i, w); regs.TE = 1; assocDirty = true; }
 function wordForO(o) {
   let best = null, bs = 0;
   for (let i = 0; i < B.vocab.length; i++) { let m = 0; for (let q = 0; q < B.objs.length; q++) if (q !== o) m += B.AO[q * NW + i]; const sc = B.AO[o * NW + i] - m / Math.max(1, B.objs.length - 1); if (sc > bs) { bs = sc; best = i; } }   // comparé aux autres objets (s'il est seul, le mot lui est propre)
@@ -1108,7 +1122,7 @@ function perceiveToy(i) {
   let actv, kind, wf;
   if (list.length === 1) { actv = list[0].act; kind = 'shape'; wf = wordForActs(actv); P.cat[i] = { p: list[0].p }; }
   else { const res = seeObject(describe(list), 'monde'); actv = res.act; kind = 'obj'; wf = wordForObj(actv); P.cat[i] = { o: res.o }; }
-  for (const w of recentWords) if (B.ticks - w.t < 80) (kind === 'obj' ? assocO : assoc)(actv, w.i);
+  for (const w of recentWords) { const k = near8(B.ticks - w.t); if (k) (kind === 'obj' ? assocO : assoc)(actv, w.i, k); }
   recentShapes = recentShapes.filter(x => B.ticks - x.t < 80); recentShapes.push({ kind, act: actv, t: B.ticks });
   if (wf && wf.s > .1) { evoke = { w: wf.w, t: B.ticks, s: wf.s, ...(kind === 'obj' ? { o: P.cat[i].o } : { p: P.cat[i].p }) }; cands.push({ src: 2, label: `${TOYS[i].nom} lui évoque « ${wf.w} »`, s: .5 + wf.s }); regs.TE = 1; }
   regs.V = Math.max(regs.V, .7);
