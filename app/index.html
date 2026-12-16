@@ -82,7 +82,7 @@ details.pn:not([open])>summary{margin-bottom:0}
 .emo i{width:7px;height:7px;border-radius:50%;background:var(--c)}
 #in{width:100%;font:14px "IBM Plex Sans",sans-serif;padding:9px 11px;border-radius:7px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 #pad{width:100%;aspect-ratio:4/3;border-radius:7px;background:#fbfbf8;touch-action:none;display:block;cursor:crosshair;border:1px solid var(--line)}
-#face{width:44px;height:44px;margin-left:auto;transition:opacity .6s}#face.away{opacity:.18}
+#face{width:44px;height:44px;margin-left:auto;transition:opacity .6s;color:var(--ink)}#face.away{opacity:.18}
 #play{width:100%;aspect-ratio:4/3;border-radius:7px;background:#fbfbf8;touch-action:none;display:block;cursor:grab;border:1px solid var(--line)}#play.hold{cursor:grabbing}#pad[hidden],#play[hidden],#bClear[hidden],#bTidy[hidden],#bScr[hidden],#bVit[hidden],#playLegend[hidden]{display:none}#bScr[aria-pressed=true],#bVit[aria-pressed=true]{background:var(--soft)}
 .seg{display:flex;gap:4px}.hd .seg{margin:0}.seg button{min-height:28px;font-size:12px;display:inline-flex;align-items:center;gap:6px}.seg i{width:6px;height:6px;border-radius:50%;background:var(--her);visibility:hidden}.seg i.on{visibility:visible}
 .legend{display:flex;gap:12px;font:11px var(--mono);color:var(--mute)}.legend i{display:inline-block;width:10px;height:2px;vertical-align:middle;margin-right:5px}
@@ -418,6 +418,7 @@ $('#bHug').onclick = () => { hug(.15); social(); sys('câlin'); };
 /* ---------- ton visage : un dessin simple (rond, yeux, bouche) qui change avec les émotions que tu lui envoies.
    Elle n'a aucun détecteur de visage inné : sa vision le voit comme un objet parmi d'autres, et elle apprend
    peu à peu quelle émotion va avec quelle expression (AE). Ensuite, ton visage seul suffit à la toucher un peu. */
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { faceInk = ''; faceDrawn = ''; });   // le thème change : on redessine avec la bonne encre
 let faceInk = '', faceDrawn = '', faceE = -1, faceT = -1e9, faceSeenT = -1e9, faceLastE = -2, emoSentT = -1e9, emoSentJ = -1;
 function faceStrokes(e) {   // en coordonnées unitaires (centre 0,0, rayon 1), y vers le bas
   const arc = (cx, cy, rx, ry, a0, a1, n = 16) => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + (a1 - a0) * i / n; return [cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]; });
@@ -440,7 +441,7 @@ function drawFace() {
   const c = $('#face'), g = c.getContext('2d'), here = B.ticks - faceT < 600, key = faceE + ':' + here;
   if (key === faceDrawn) return; faceDrawn = key;
   c.classList.toggle('away', !here);
-  g.clearRect(0, 0, 88, 88); g.strokeStyle = faceInk || (faceInk = getComputedStyle(document.body).getPropertyValue('--ink').trim() || '#1d2424'); g.lineWidth = 3.2; g.lineCap = g.lineJoin = 'round';
+  g.clearRect(0, 0, 88, 88); g.strokeStyle = faceInk || (faceInk = getComputedStyle(c).color || '#1d2424'); g.lineWidth = 3.2; g.lineCap = g.lineJoin = 'round';   // l'encre : la couleur du texte, déjà résolue pour le thème clair ou sombre
   for (const st of faceStrokes(faceE)) { g.beginPath(); st.forEach(([x, y], i) => i ? g.lineTo(44 + x * 36, 44 + y * 36) : g.moveTo(44 + x * 36, 44 + y * 36)); g.stroke(); }
 }
 let faceRead = null;
