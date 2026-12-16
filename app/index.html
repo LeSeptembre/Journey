@@ -202,7 +202,7 @@ const EMO = [['joie', 'de la joie', '#f0b429'], ['tendresse', 'de la tendresse',
 const emoT = new Float32Array(EMO.length);   // l'émotion perçue colore ce qu'elle entend pendant quelques secondes
 const ACTS = ['écouter', 'parler', 'dessiner', 'rêvasser', 'jouer'];
 const INNATE_BG = [[.3, .8, 0, 0, 0, 0, .3, 0, .3, 0, 0, 0, 0, 0, 0], [-1, 0, .7, 0, 0, .3, 0, 0, 0, .4, .9, .3, .3, 0, 0], [-.7, 0, 0, .9, .3, 0, 0, 0, 0, 0, 0, 0, 0, .3, 0], [-.2, 0, 0, 0, 0, 0, 0, .8, 0, 0, 0, 0, 0, 0, 0], [-.8, 0, 0, 0, .3, 0, 0, .7, 0, 0, 0, 0, 0, .4, 1]];
-const NS = 64, SH = 144, NW = 500, NF = 15, NO = 48;   // ses mémoires : formes, mots, objets (avant : 24, 200, 24)   // NO : objets faits de plusieurs traits   // cortex temporal : formes (indépendantes de la position) et mots
+const NS = 64, SH = 144, NW = 500, NF = 320, NO = 48;   // ses mémoires : formes, mots, objets (avant : 24, 200, 24)   // NO : objets faits de plusieurs traits   // cortex temporal : formes (indépendantes de la position) et mots
 let NR = 240; const NR0 = 240, GROW = 120, NR_MAX = 960, KIN = 24, NIN = 2 * K + SRC.length + NEEDS.length + EMO.length, NP = 24, VIS = 512, SPD = 7 + SRC.length + 1;
 
 /* ---------- naissance ---------- */
@@ -220,6 +220,7 @@ function born(seed) {
     wA: [0, 0, 0, 0], wE: 0, wE2: 0,                             // modèle de soi : qui a causé ce que je perçois
     SP: new Float32Array(SRC.length * SPD),             // modèle de son attention : prédire son prochain contenu conscient
     drawSkill: 0, freq: new Float32Array(K),
+    V1: { W: new Float32Array(NK1 * KD), n: new Float32Array(NK1), drift: 0 },   // V1 : ses filtres, vides à la naissance
     PF: new Float32Array(NS * NF), EX: new Array(NS).fill(null), useS: new Float32Array(NS), seenS: new Array(NS).fill(0), seenO: [], seenW: [],   // voie ventrale : le « quoi », en traits visuels, et un exemple mémorisé par catégorie
     vocab: [], A: new Float32Array(NS * NW),            // cortex temporal : quel mot va avec quelle forme
     cb: { s: 1, r: 0, prec: 0, eS: 0, eR: 0, n: 0 },     // cervelet : corrections apprises de ses gestes
@@ -227,14 +228,16 @@ function born(seed) {
     objs: [], AO: new Float32Array(NO * NW),            // objets : parties et relations, et les mots qui vont avec un objet entier
     DW: new Float32Array(2 * (MR + 1)), mot: { demo: 0, self: 0, replay: 0, skill: 0, cnt: [] },   // cortex moteur du dessin : ses lectures apprises
     AE: new Float32Array(NO * EMO.length),              // ce que chaque objet vu (ton visage, surtout) lui fait ressentir
+    AES: new Float32Array(NS * EMO.length),             // et chaque trait (une bouche qui sourit, une larme)
     AT: new Float32Array(NW),                           // toi, comme quelqu'un : les mots qui vont avec ta présence auprès d'elle
     AN: new Float32Array(NEEDS.length * NW),            // pour chaque besoin, les mots entendus juste avant qu'il soit soulagé
+    WQ: new Float32Array(NSI * NQ), WV: new Float32Array(NSI), WG: [1, 1, 1],   // vouloir dire : quel mot essayer selon son état, appris par ce qui suit
     st: { heard: 0, said: 0, hits: 0, lmN: 0, accE: 0, chE: 0, agE: .5, spE: 0, spBase: 0, confC: .5, confW: .5, ign: 0, body: 0, rewards: 0, forgot: 0, imit: 0, mergedS: 0, mergedO: 0, recycled: 0, faded: 0 },
     pl: Object.assign(newPlay(seed), { net: newPlayNet() }),                                  // zone de jeu : jouets, son corps, ce qu'elle sait d'eux
     eps: [], journal: [], chat: [], dream: ''
   };
   note('Naissance');
-  buildRes(); buildMotor(); buildPlayNet();
+  buildRes(); buildMotor(); buildPlayNet(); prenatalVision(); B.V1.drift = 0;
   if (typeof resetTransient === 'function' && started) resetTransient();
 }
 let RW, RI, RIw, RIi, Rb, RL, r = new Float32Array(NR);
@@ -387,7 +390,10 @@ function sendUser() {
   social();
   if (asleep && B.H.rheo > .5) wake('réveil (messages)');
 }
-function social() {   // tu as réagi juste après elle : c'est une récompense sociale
+function social(v = 0) {   // tu as réagi juste après elle : c'est une récompense sociale
+  intentOutcome(.25 + v);
+  if (pplan && pplan.sel) pplan.rw += 1 + v;   // tu réagis pendant qu'elle joue : ça compte beaucoup pour elle
+  else if (lastBout && !lastBout.soc && B.ticks - lastBout.t < 150) { lastBout.soc = true; const S = B.pl.tsel, b0 = S.b; S.b = 0; tselLearn(lastBout.sel, clamp(1 + v, -1, 2)); S.b = b0; }   // ou juste après
   if (lastSaid && !lastSaid.soc && B.ticks - lastSaid.t < 150) { reward(.4 * (.5 + B.H.thermo), lastSaid.act, lastSaid.f); lastSaid.soc = true; }
 }
 function say(who, txt) {
@@ -418,15 +424,16 @@ function faceStrokes(e) {   // en coordonnées unitaires (centre 0,0, rayon 1), 
   const line = (a, b) => Array.from({ length: 9 }, (_, i) => [a[0] + (b[0] - a[0]) * i / 8, a[1] + (b[1] - a[1]) * i / 8]);
   const k = e >= 0 ? EMO[e][0] : 'neutre', head = arc(0, 0, 1, 1, 0, 6.283, 32);
   const eyes = k === 'tendresse' ? [arc(-.36, -.22, .14, .1, 3.3, 6.1, 8), arc(.36, -.22, .14, .1, 3.3, 6.1, 8)]
-    : k === 'surprise' || k === 'peur' ? [arc(-.36, -.25, .13, .16, 0, 6.283, 10), arc(.36, -.25, .13, .16, 0, 6.283, 10)]
+    : k === 'surprise' ? [arc(-.36, -.25, .13, .16, 0, 6.283, 10), arc(.36, -.25, .13, .16, 0, 6.283, 10)]
     : [arc(-.36, -.25, .07, .08, 0, 6.283, 8), arc(.36, -.25, .07, .08, 0, 6.283, 8)];
-  const mouth = k === 'joie' ? arc(0, .1, .48, .38, .35, 2.79) : k === 'tendresse' ? arc(0, .2, .3, .2, .4, 2.74)
-    : k === 'tristesse' ? arc(0, .72, .42, .3, 3.6, 5.82) : k === 'colere' ? [[-.36, .5], [-.18, .4], [0, .5], [.18, .4], [.36, .5]].flatMap((q, i, A) => i ? line(A[i - 1], q).slice(1) : [q])
-    : k === 'peur' ? Array.from({ length: 17 }, (_, i) => [-.34 + .68 * i / 16, .46 + .06 * Math.sin(i / 16 * 4 * Math.PI)]) : k === 'surprise' ? arc(0, .45, .18, .22, 0, 6.283, 12) : line([-.28, .42], [.28, .42]);
-  const extra = k === 'tristesse' ? [arc(-.4, .02, .06, .1, 0, 6.283, 8)] : [];   // une larme
+  const pl = P => P.flatMap((q, i, A) => i ? line(A[i - 1], q).slice(1) : [q]);
+  const mouth = k === 'joie' ? [...arc(0, .3, .42, .3, 0, 3.1416), [.42, .3]] : k === 'tendresse' ? arc(0, .2, .3, .2, .4, 2.74)   // rire bouche ouverte ; petit sourire
+    : k === 'tristesse' ? arc(0, .72, .42, .3, 3.6, 5.82) : k === 'colere' ? pl([[-.3, .36], [.3, .36], [.38, .45], [.3, .54], [-.3, .54], [-.38, .45], [-.3, .36]])   // bouche à l'envers ; dents serrées
+    : k === 'peur' ? Array.from({ length: 17 }, (_, i) => [-.34 + .68 * i / 16, .46 + .06 * Math.sin(i / 16 * 4 * Math.PI)]) : k === 'surprise' ? arc(0, .45, .18, .22, 0, 6.283, 12) : line([-.28, .42], [.28, .42]);   // bouche qui tremble ; un O
+  const extra = k === 'tristesse' ? [arc(-.4, .02, .06, .1, 0, 6.283, 8)] : k === 'colere' ? [line([-.3, .45], [.3, .45])] : [];   // une larme ; les dents
   const brows = k === 'colere' ? [line([-.55, -.55], [-.2, -.42]), line([.55, -.55], [.2, -.42])]
     : k === 'tristesse' ? [line([-.55, -.45], [-.2, -.58]), line([.55, -.45], [.2, -.58])]
-    : k === 'peur' || k === 'surprise' ? [arc(-.36, -.5, .18, .1, 3.5, 5.9, 8), arc(.36, -.5, .18, .1, 3.5, 5.9, 8)] : [];
+    : k === 'surprise' ? [arc(-.36, -.55, .18, .1, 3.5, 5.9, 8), arc(.36, -.55, .18, .1, 3.5, 5.9, 8)] : k === 'peur' ? [line([-.55, -.42], [-.2, -.5]), line([.55, -.42], [.2, -.5])] : [];
   return [head, ...eyes, mouth, ...brows, ...extra];
 }
 function drawFace() {
@@ -436,6 +443,7 @@ function drawFace() {
   g.clearRect(0, 0, 88, 88); g.strokeStyle = faceInk || (faceInk = getComputedStyle(document.body).getPropertyValue('--ink').trim() || '#1d2424'); g.lineWidth = 3.2; g.lineCap = g.lineJoin = 'round';
   for (const st of faceStrokes(faceE)) { g.beginPath(); st.forEach(([x, y], i) => i ? g.lineTo(44 + x * 36, 44 + y * 36) : g.moveTo(44 + x * 36, 44 + y * 36)); g.stroke(); }
 }
+let faceRead = null;
 function seeFace() {   // elle te regarde : ton visage passe par sa voie ventrale comme un dessin en plusieurs traits
   if (asleep || B.ticks - faceSeenT < 30) return; faceSeenT = B.ticks;
   const strokes = faceStrokes(faceE).map(st => st.map(([x, y]) => [.5 + x * .12, .5 + y * .16])).map(pts => ({ pts, ...seeShape(pts, 'monde') })).filter(x => x.p >= 0);
@@ -443,17 +451,21 @@ function seeFace() {   // elle te regarde : ton visage passe par sa voie ventral
   const res = seeObject(describe(strokes), 'monde'); if (res.o < 0) return;
   const o = res.o; B.AE = B.AE || new Float32Array(NO * EMO.length);
   const sent = B.ticks - emoSentT < 80 ? emoSentJ : -1;
-  if (sent >= 0) {   // l'émotion que tu viens d'envoyer s'attache à ce visage, en compétition avec les autres émotions
-    const lr = .25 * (.3 + B.H.mnemo);
-    for (let j = 0; j < EMO.length; j++) { const q = o * EMO.length + j; B.AE[q] += j === sent ? lr * (1 - B.AE[q]) : -lr * .5 * B.AE[q]; }
+  const NE = EMO.length, parts = [...new Set(strokes.map(x => x.p))];
+  if (sent >= 0) {   // l'émotion que tu viens d'envoyer s'attache à ce visage, et à chacun de ses traits, en compétition avec les autres émotions
+    const lr = .25 * (.3 + B.H.mnemo), upd = (M, q0) => { for (let j = 0; j < NE; j++) { const q = q0 + j; M[q] += j === sent ? lr * (1 - M[q]) : -lr * .5 * M[q]; } };
+    upd(B.AE, o * NE); for (const p of parts) upd(B.AES, p * NE);   // un trait présent dans toutes les expressions (le rond du visage) finit par ne rien dire ; la bouche, si
   } else {   // ton visage sans émotion envoyée : ce qu'elle y lit la touche un peu
-    let bj = -1, bv = .35; for (let j = 0; j < EMO.length; j++) if (B.AE[o * EMO.length + j] > bv) { bv = B.AE[o * EMO.length + j]; bj = j; }
+    const ev = new Array(NE).fill(0);
+    for (let j = 0; j < NE; j++) ev[j] = .4 * B.AE[o * NE + j];   // le visage entier compte un peu, ses traits davantage
+    for (const p of parts) { let m = 0; for (let j = 0; j < NE; j++) m += B.AES[p * NE + j] / NE; for (let j = 0; j < NE; j++) ev[j] += B.AES[p * NE + j] - m; }   // ce que chaque trait dit de plus que les autres
+    let bj = -1, bv = .35; for (let j = 0; j < NE; j++) if (ev[j] > bv) { bv = ev[j]; bj = j; } bv = Math.min(1, bv);
     if (bj >= 0) {
       const k = EMO[bj][0];
       for (const [h, v] of Object.entries(EFFECT[k])) B.H[h] = h === 'da' ? clamp(B.H[h] + v * .35 * bv, -1, 1) : clamp(B.H[h] + v * .35 * bv);
       emoT[bj] = Math.max(emoT[bj], .5 * bv); regs.AMY = Math.max(regs.AMY, .6);
       cands.push({ src: 6, label: `ton visage : ${EMO[bj][1].replace(/^de (la |l’)?/, '')}`, s: .55 + .3 * bv });
-      B.st.faceRead = (B.st.faceRead || 0) + 1; once('visage-' + k, `A lu ${EMO[bj][1]} sur ton visage sans que tu l’envoies`);
+      B.st.faceRead = (B.st.faceRead || 0) + 1; faceRead = k; once('visage-' + k, `A lu ${EMO[bj][1]} sur ton visage sans que tu l’envoies`);
     }
   }
   once('visage', 'A vu ton visage pour la première fois');
@@ -475,7 +487,7 @@ $('#emo').addEventListener('click', e => {
   for (const [h, v] of Object.entries(EFFECT[k])) B.H[h] = h === 'da' ? clamp(B.H[h] + v, -1, 1) : clamp(B.H[h] + v);
   regs.AMY = 1; lastUserT = B.ticks; B.st.emo = (B.st.emo || 0) + 1; careMoment();
   sys('émotion : ' + k.replace('colere', 'colère')); cands.push({ src: 6, label: 'ta ' + (l.replace(/^de (la |l’)?/, '')), s: .9 });
-  episode('toi', '', .3); social();
+  episode('toi', '', .3); social({ joie: .35, tendresse: .35, colere: -.6, tristesse: -.3 }[k] || 0);
   if (asleep && (k === 'colere' || k === 'peur')) wake('réveil (émotion)');
 });
 const av = $('#av'); let avM = null;
@@ -534,32 +546,74 @@ function resample(pts, n = 48) {
   for (let k = 0; k < n; k++) { const t = k / (n - 1) * L; while (j < d.length - 2 && d[j + 1] < t) j++; const u = (t - d[j]) / ((d[j + 1] - d[j]) || 1e-9); out.push([pts[j][0] + (pts[j + 1][0] - pts[j][0]) * u, pts[j][1] + (pts[j + 1][1] - pts[j][1]) * u]); }
   return { pts: out, L };
 }
-const SPAN = 4;
-function feat(raw) {   // v2 : orientations et virages mesurés à l'échelle de la forme, pas du tremblement de la main
-  if (raw.length < 3) raw = [...raw, ...raw, ...raw];
-  const { pts, L } = resample(raw), n = pts.length, sp = SPAN;
-  let mx = 0, my = 0; for (const p of pts) { mx += p[0]; my += p[1]; } mx /= n; my /= n;
-  let A = 0, Bc = 0, Cc = 0; for (const p of pts) { const X = p[0] - mx, Y = p[1] - my; A += X * X; Bc += X * Y; Cc += Y * Y; }
-  // repère : l'orientation dominante des traits (stable même pour un carré ou une étoile, où l'axe principal ne veut rien dire)
-  const fine = new Float32Array(32); for (let i = SPAN; i < n; i++) { let a = Math.atan2(pts[i][1] - pts[i - SPAN][1], pts[i][0] - pts[i - SPAN][0]); a = ((a % Math.PI) + Math.PI) % Math.PI; fine[Math.min(31, a / Math.PI * 32 | 0)]++; }
-  let pk = 0, pv = -1; for (let k = 0; k < 32; k++) { const v = fine[(k + 31) % 32] + 2 * fine[k] + fine[(k + 1) % 32]; if (v > pv) { pv = v; pk = k; } }
-  const th = (pk + .5) / 32 * Math.PI, tr = A + Cc, l1 = tr / 2 + Math.sqrt(Math.max(0, tr * tr / 4 - (A * Cc - Bc * Bc))), l2 = Math.max(1e-9, tr - l1);
-  const ori = new Array(8).fill(0), turn = [0, 0, 0]; let corners = 0, wind = 0;
-  for (let i = sp; i < n; i++) {   // chaque segment vote pour les deux orientations voisines (champs récepteurs qui se chevauchent)
-    let a = Math.atan2(pts[i][1] - pts[i - sp][1], pts[i][0] - pts[i - sp][0]) - th; a = ((a % Math.PI) + Math.PI) % Math.PI;
-    const u = a / Math.PI * 8, k0 = Math.floor(u) % 8, f = u - Math.floor(u); ori[k0] += 1 - f; ori[(k0 + 1) % 8] += f;
+/* ---------- voie ventrale apprise (v4) ----------
+   rétine : le trait vu comme une petite image 24×24 (centrée, à sa taille) ; V1 : des filtres 7×7 qui ne sont pas donnés,
+   ils se forment en regardant (apprentissage compétitif, comme des champs récepteurs) ; V4/IT : leurs réponses regroupées
+   sur toute l'image et par régions 3×3. Inné : la rétine et la règle d'apprentissage, pas ce qu'il faut détecter. */
+const RET = 24, KP = 7, KS = 2, KG = (RET - KP) / KS + 1 | 0, NK1 = 32, KD = KP * KP;
+function retina(raw) {
+  let x0 = 9, y0 = 9, x1 = -9, y1 = -9; for (const [x, y] of raw) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  const sc = (RET - 5) / Math.max(x1 - x0, y1 - y0, 1e-6), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const P = raw.map(([x, y]) => [(x - cx) * sc + RET / 2, (y - cy) * sc + RET / 2]), img = new Float32Array(RET * RET);
+  for (let s = 0; s < Math.max(1, P.length - 1); s++) {
+    const a = P[s], b = P[Math.min(s + 1, P.length - 1)], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1e-9;
+    const X0 = Math.max(0, Math.floor(Math.min(a[0], b[0]) - 2)), X1 = Math.min(RET - 1, Math.ceil(Math.max(a[0], b[0]) + 2)), Y0 = Math.max(0, Math.floor(Math.min(a[1], b[1]) - 2)), Y1 = Math.min(RET - 1, Math.ceil(Math.max(a[1], b[1]) + 2));
+    for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) { const px = x + .5, py = y + .5, t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / l2)), d = Math.hypot(px - a[0] - t * dx, py - a[1] - t * dy), v = Math.max(0, Math.min(1, 1.6 - d)); if (v > img[y * RET + x]) img[y * RET + x] = v; }
   }
-  for (let i = sp; i < n - sp; i++) {
-    const a1 = Math.atan2(pts[i][1] - pts[i - sp][1], pts[i][0] - pts[i - sp][0]), a2 = Math.atan2(pts[i + sp][1] - pts[i][1], pts[i + sp][0] - pts[i][0]);
-    let t = a2 - a1; while (t > Math.PI) t -= 2 * Math.PI; while (t < -Math.PI) t += 2 * Math.PI;
-    wind += t / sp; const at = Math.abs(t) * 57.3; turn[at < 35 ? 0 : at < 70 ? 1 : 2]++;
-    if (Math.abs(t) > 1.2 && Math.abs(t) >= Math.abs(prevT(i)) && Math.abs(t) >= Math.abs(nextT(i))) corners++;
+  return img;
+}
+function patchAt(img, gx, gy) {   // un champ récepteur : la tache 7×7, sans sa moyenne, normalisée ; et combien d'encre il voit
+  const v = new Float32Array(KD); let m = 0, ink = 0;
+  for (let y = 0; y < KP; y++) for (let x = 0; x < KP; x++) { const q = img[(gy * KS + y) * RET + gx * KS + x]; v[y * KP + x] = q; m += q; ink += q; }
+  m /= KD; let n = 0; for (let k = 0; k < KD; k++) { v[k] -= m; n += v[k] * v[k]; } n = Math.sqrt(n);
+  if (n < 1e-6) return null; for (let k = 0; k < KD; k++) v[k] /= n; return { v, ink };
+}
+function v1Learn(img, V = B.V1) {   // les filtres se disputent chaque tache vue ; le gagnant s'en rapproche. Un filtre encore vide prend une tache que personne ne reconnaît
+  const order = []; for (let gy = 0; gy < KG; gy++) for (let gx = 0; gx < KG; gx++) order.push([gx, gy]);
+  for (let k = order.length - 1; k > 0; k--) { const j = Math.random() * (k + 1) | 0; [order[k], order[j]] = [order[j], order[k]]; }
+  let used = 0;
+  for (const [gx, gy] of order) {
+    if (used >= 24) break; const pa = patchAt(img, gx, gy); if (!pa || pa.ink < 3) continue; used++;
+    let best = -1, bs = -2, free = -1;
+    for (let f = 0; f < NK1; f++) { if (!V.n[f]) { if (free < 0) free = f; continue; } let s = 0; for (let k = 0; k < KD; k++) s += V.W[f * KD + k] * pa.v[k]; if (s > bs) { bs = s; best = f; } }
+    if (free >= 0 && bs < .6) { V.W.set(pa.v, free * KD); V.n[free] = 1; continue; }
+    const lr = Math.max(.01, 1 / (1 + V.n[best])); V.n[best]++; V.drift = (V.drift || 0) + lr; let n = 0;
+    for (let k = 0; k < KD; k++) { const o = best * KD + k; V.W[o] += lr * (pa.v[k] - V.W[o]); n += V.W[o] * V.W[o]; }
+    n = Math.sqrt(n) || 1; for (let k = 0; k < KD; k++) V.W[best * KD + k] /= n;
   }
-  function tAt(i) { if (i < sp || i >= n - sp) return 0; const a1 = Math.atan2(pts[i][1] - pts[i - sp][1], pts[i][0] - pts[i - sp][0]), a2 = Math.atan2(pts[i + sp][1] - pts[i][1], pts[i + sp][0] - pts[i][0]); let t = a2 - a1; while (t > Math.PI) t -= 2 * Math.PI; while (t < -Math.PI) t += 2 * Math.PI; return t; }
-  function prevT(i) { return tAt(i - 1); } function nextT(i) { return tAt(i + 1); }
-  const closure = Math.max(0, 1 - Math.hypot(pts[0][0] - pts[n - 1][0], pts[0][1] - pts[n - 1][1]) / (L * .25 + 1e-9));
-  const no = ori.reduce((x, y) => x + y, 0) || 1, nt = turn.reduce((x, y) => x + y, 0) || 1;
-  return Float32Array.from([...ori.map(x => x / no * .8), turn[0] / nt * .6, turn[1] / nt * .6, turn[2] / nt * .9, closure * 1.3, Math.min(1, Math.log(Math.sqrt(l1 / l2)) / 2.5) * 2.4, Math.min(1, corners / 4) * 1.5, Math.min(1, Math.abs(wind) / 6.283) * 1.2]);
+}
+const NG = 3, NFV = NK1 * (1 + NG * NG), VSC = .40;   // échelle réglée pour que deux dessins de la même forme restent dans la même catégorie
+function v1Code(img, V = B.V1) {   // réponses des filtres, regroupées : sur toute l'image, et par région
+  const g = new Float32Array(NK1), reg = new Float32Array(NK1 * NG * NG);
+  for (let gy = 0; gy < KG; gy++) for (let gx = 0; gx < KG; gx++) {
+    const pa = patchAt(img, gx, gy); if (!pa || pa.ink < 1) continue; const w = Math.min(1, pa.ink / 4), rg = Math.min(NG - 1, gy * NG / KG | 0) * NG + Math.min(NG - 1, gx * NG / KG | 0);
+    for (let f = 0; f < NK1; f++) { if (!V.n[f]) continue; let s = 0; for (let k = 0; k < KD; k++) s += V.W[f * KD + k] * pa.v[k]; const r = Math.max(0, s - .5) * w; g[f] += r; reg[rg * NK1 + f] += r; }
+  }
+  const nz = a => { let n = 0; for (const x of a) n += x * x; n = Math.sqrt(n) || 1; return a.map(x => x / n); };
+  const G = nz(g), R = nz(reg), out = new Float32Array(NFV);
+  for (let f = 0; f < NK1; f++) out[f] = G[f] * VSC;
+  for (let k = 0; k < R.length; k++) out[NK1 + k] = R[k] * VSC;
+  return out;
+}
+function prenatalVision(n = 160) {   // avant la naissance, des vagues d'activité spontanée dans la rétine : des traits au hasard (droits, courbes, cassés), jamais des formes
+  for (let k = 0; k < n; k++) {
+    let x = 0, y = 0, a = Math.random() * 6.283, c = (Math.random() - .5) * .6; const pts = [[x, y]], L = 8 + Math.random() * 50 | 0;
+    for (let i = 0; i < L; i++) { if (Math.random() < .06) a += (Math.random() < .5 ? -1 : 1) * (.8 + Math.random() * 1.6); if (Math.random() < .1) c = (Math.random() - .5) * .6; a += c; x += Math.cos(a) * .05; y += Math.sin(a) * .05; pts.push([x, y]); }
+    v1Learn(retina(pts));
+  }
+}
+if (NFV !== NF) throw new Error('vision : NF doit valoir ' + NFV);
+function feat(raw) { return v1Code(retina(raw.length < 2 ? [...raw, ...raw] : raw)); }
+function reanchor(k = .5) {   // elle revoit ses souvenirs avec ses filtres d'aujourd'hui : les prototypes suivent sa vision qui change
+  for (let p = 0; p < NS; p++) if (B.useS[p] && B.EX[p]) { const f = feat(B.EX[p]), o = p * NF; for (let i = 0; i < NF; i++) B.PF[o + i] += k * (f[i] - B.PF[o + i]); }
+  B.V1.drift = 0;
+}
+function visionRebirth() {   // une mémoire d'avant la vision apprise : ses filtres se forment en revoyant ses formes, puis chaque forme est revue avec eux
+  const ex = []; for (let p = 0; p < NS; p++) if (B.useS[p] && B.EX[p]) ex.push(B.EX[p]);
+  prenatalVision();
+  for (let pass = 0; pass < 4; pass++) for (const e of ex.slice().sort(() => Math.random() - .5)) v1Learn(retina(e));
+  B.PF.fill(0); reanchor(1);
+  note('Sa vision s’est réorganisée : ses filtres se sont formés en revoyant ses ' + ex.length + ' formes');
 }
 const simF = (f, o) => { let d = 0; for (let i = 0; i < NF; i++) d += (f[i] - B.PF[o + i]) ** 2; return Math.exp(-d / .5); };   // gradient de généralisation
 function normEx(pts) {   // un exemple mémorisé : la forme centrée, à taille 1
@@ -570,18 +624,19 @@ function normEx(pts) {   // un exemple mémorisé : la forme centrée, à taille
 }
 function seeShape(pts, who) {   // renvoie la catégorie gagnante et l'activation de toutes : les représentations se chevauchent
   { let x0 = 9, y0 = 9, x1 = -9, y1 = -9; for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); } if (!(Math.max(x1 - x0, y1 - y0) > .004)) return { p: -1, act: new Float32Array(NS) }; }   // un simple point : rien à voir
-  const f = feat(pts), act = new Float32Array(NS); let best = -1, bs = 0;
+  const img = retina(pts); v1Learn(img); const f = v1Code(img), act = new Float32Array(NS); let best = -1, bs = 0;   // tout ce qu'elle voit façonne ses filtres, puis elle le voit avec eux
   for (let p = 0; p < NS; p++) { if (!B.useS[p]) continue; act[p] = simF(f, p * NF); if (act[p] > bs) { bs = act[p]; best = p; } }
   if (bs < .72 && who !== 'elle') {   // vraiment nouveau, et venu de toi : une catégorie neuve plutôt que d'en déformer une ancienne (ses propres gribouillis n'en créent pas)
     let free = -1; for (let p = 0; p < NS; p++) if (!B.useS[p]) { free = p; break; }
-    if (free < 0) { free = victimShape(); if (free >= 0) { B.A.fill(0, free * NW, free * NW + NW); B.st.recycled++; } }   // pleine : la catégorie la moins vivante laisse sa place
+    if (free < 0) { free = victimShape(); if (free >= 0) { B.A.fill(0, free * NW, free * NW + NW); B.AES.fill(0, free * EMO.length, free * EMO.length + EMO.length); B.st.recycled++; } }   // pleine : la catégorie la moins vivante laisse sa place
     if (free >= 0) { B.seenS[free] = B.ticks; B.PF.set(f, free * NF); B.EX[free] = normEx(pts); B.useS[free] = 1; act[free] = 1; assocDirty = true; regs.V = 1; cands.push({ src: 2, label: 'une forme jamais vue', s: .7 }); return { p: free, act, novel: true }; }
   }
   if (best < 0) return { p: -1, act };
   const lr = (who !== 'elle' ? .2 : .08) * (.3 + B.H.mnemo);
-  for (let p = 0; p < NS; p++) { if (!act[p]) continue; const k = lr * (p === best ? 1 : .3 * act[p] * act[p]) * Math.max(.15, 1 / (1 + B.useS[p] / 30)), o = p * NF; for (let i = 0; i < NF; i++) B.PF[o + i] += k * (f[i] - B.PF[o + i]); }   // une catégorie bien établie bouge peu : elle ne dérive pas vers la moyenne de tout
+  for (let p = 0; p < NS; p++) { if (!act[p] || (p !== best && act[p] < .72)) continue; const k = lr * (p === best ? 1 : .3 * act[p] * act[p]) * Math.max(.15, 1 / (1 + B.useS[p] / 30)), o = p * NF; for (let i = 0; i < NF; i++) B.PF[o + i] += k * (f[i] - B.PF[o + i]); }   // une catégorie bien établie bouge peu : elle ne dérive pas vers la moyenne de tout
   if (who !== 'elle' && bs > .8) B.EX[best] = normEx(pts);
   B.useS[best]++; B.seenS[best] = B.ticks; regs.V = Math.max(regs.V, .7); assocDirty = true;
+  if (B.V1.drift > 3) reanchor();   // ses filtres ont beaucoup changé (surtout les premiers jours)
   return { p: best, act };
 }
 function protoPts(p) { const e = B.EX[p]; return e ? e.map(([x, y]) => [x + .5, y + .5]) : []; }
@@ -597,7 +652,7 @@ function rasterPath(PS, p) {   // pour relire une mémoire de l'ancienne vision
 function vocabIdx(w) {
   let i = B.vocab.indexOf(w);
   if (i < 0 && B.vocab.length < NW) { B.vocab.push(w); i = B.vocab.length - 1; }
-  else if (i < 0) { i = victimWord(); if (i >= 0) { B.vocab[i] = w; for (let p = 0; p < NS; p++) B.A[p * NW + i] = 0; for (let o = 0; o < NO; o++) B.AO[o * NW + i] = 0; B.AT[i] = 0; for (let j = 0; j < NEEDS.length; j++) B.AN[j * NW + i] = 0; B.st.recycled++; } }   // plein : le mot le moins vivant est remplacé
+  else if (i < 0) { i = victimWord(); if (i >= 0) { B.vocab[i] = w; for (let p = 0; p < NS; p++) B.A[p * NW + i] = 0; for (let o = 0; o < NO; o++) B.AO[o * NW + i] = 0; B.AT[i] = 0; for (let j = 0; j < NEEDS.length; j++) B.AN[j * NW + i] = 0; for (let q = 0; q < NSI; q++) B.WQ[q * NQ + i] = 0; B.st.recycled++; } }   // plein : le mot le moins vivant est remplacé
   if (i >= 0) B.seenW[i] = B.ticks;
   return i;
 }
@@ -605,9 +660,10 @@ function vocabIdx(w) {
 // et ce mot recule un peu sur les formes absentes à ce moment : chaque mot finit par aller là où il revient le plus souvent
 function compete(M, rows, act, i, w) {
   const lr = .25 * (.3 + B.H.mnemo) * (1 + .8 * regs.AMY) * w;
+  let mx = 0; for (let p = 0; p < rows; p++) mx = Math.max(mx, act[p]);
   for (let p = 0; p < rows; p++) {
     const j = p * NW + i;
-    if (act[p] >= .5) {   // seules les catégories bien activées prennent le mot (une forme voisine à moitié reconnue ne le vole pas)
+    if (act[p] >= .5 && act[p] >= .96 * mx) {   // inhibition latérale : seules les catégories presque aussi actives que la meilleure prennent le mot   // seules les catégories bien activées prennent le mot (une forme voisine à moitié reconnue ne le vole pas)
       const a = Math.min(1, lr * act[p] * act[p]); M[j] += a * (1 - M[j]);
       for (let v = 0; v < B.vocab.length; v++) { const k = p * NW + v; if (v !== i && M[k]) M[k] *= 1 - .6 * a; }
     } else if (M[j]) M[j] *= 1 - .15 * lr;
@@ -634,18 +690,71 @@ function assocNeed(j, i, w) {
   regs.TE = 1; memDirty = true;
 }
 function wordForNeed(j) { let b = -1, bv = 0; for (let i = 0; i < B.vocab.length; i++) if (B.AN[j * NW + i] > bv) { bv = B.AN[j * NW + i]; b = i; } return b < 0 ? null : { w: B.vocab[b], s: bv }; }
-function arrival() {   // tu reviens après une absence : te reconnaît-elle ?
+function arrival() {   // tu reviens après une absence : elle le perçoit ; ce qu'elle en fait (t'appeler ou non, et comment) vient du réseau « vouloir dire »
   arriveT = B.ticks; careMoment(); if (asleep) return;
-  const wt = wordForToi();
-  cands.push({ src: 0, label: wt && wt.s > .3 ? `tu es là : « ${wt.w} »` : 'tu es là', s: .9 });
-  if (wt && wt.s > .3) {
-    evoke = { w: wt.w, t: B.ticks, s: wt.s, toi: true }; regs.TE = 1;
-    if (!typing && !stroke && Math.random() < wt.s) { if (act === 'jouer') stopPlay(); act = 'parler'; actF = feats(); actT = B.ticks; startTyping(); }   // elle se tourne vers toi et t'appelle
+  cands.push({ src: 0, label: 'tu es là', s: .9 });
+}
+/* ---------- préfrontal : vouloir dire. Quand elle se met à parler, un petit réseau choisit un mot à essayer (ou de babiller)
+   selon son état ; il apprend uniquement de ce qui arrive ensuite (un besoin soulagé, ta réponse, ton émotion).
+   Inné : une douzaine de mots lui viennent à l'esprit, les plus familiers et ceux que la situation rappelle (entendus avant un repas, avec toi).
+   À apprendre : lequel dire, quand, et à quel point se fier à ces rappels. ---------- */
+const NSI = 9, NQ = NW + 1;
+let pendingI = null, lastBout = null;
+function intentState() { const n = needs(), t = B.ticks; return [1, ...n.map(v => clamp((v - .4) / .5)), clamp(1 - (t - arriveT) / 900), clamp(1 - (t - lastUserT) / 600), B.H.thermo]; }
+function intentFeat(i, S) {   // ce que chaque mot a pour lui : être familier, avoir été entendu avant un soulagement, aller avec toi quand tu reviens
+  let an = 0; for (let j = 0; j < NEEDS.length; j++) an += S[1 + j] * B.AN[j * NW + i];
+  return [Math.log(1 + ((B.wc || {})[B.vocab[i]] || 0)) / 3, an, S[6] * B.AT[i]];
+}
+const NMIND = 12;   // mémoire de travail : seuls une douzaine de mots lui viennent à l'esprit à un moment donné
+function intentProbs(S) {
+  const nV = B.vocab.length, L = new Float64Array(nV + 1).fill(-1e9), PH = [], all = [];
+  for (let i = 0; i < nV; i++) { const ph = intentFeat(i, S); PH.push(ph); let v = 0; for (let s = 0; s < NSI; s++) v += B.WQ[s * NQ + i] * S[s]; all.push([v + B.WG[0] * ph[0] + B.WG[1] * ph[1] + B.WG[2] * ph[2], i]); }
+  all.sort((a, b) => b[0] - a[0]); const mind = all.slice(0, NMIND);   // ceux qui lui viennent : les plus familiers, ceux que la situation rappelle, ceux qui ont déjà marché
+  for (const [v, i] of mind) L[i] = v;
+  let m = -1e9; for (const [v] of mind) m = Math.max(m, v);
+  let z = 0; for (const [v] of mind) z += Math.exp(v - m);
+  let vb = 0; for (let s = 0; s < NSI; s++) vb += B.WQ[s * NQ + NW] * S[s];
+  L[nV] = (mind.length ? m + Math.log(z) : 0) + vb;   // babiller : au départ, autant de chances que tous ces mots réunis
+  let M = -1e9; for (const x of L) M = Math.max(M, x); const p = new Float64Array(nV + 1); let Z = 0;
+  for (let i = 0; i <= nV; i++) Z += p[i] = L[i] < -1e8 ? 0 : Math.exp(L[i] - M); for (let i = 0; i <= nV; i++) p[i] /= Z;
+  return { p, PH };
+}
+function intentTop(j) {   // pour le panneau : ce qu'elle voudrait dire dans un état typique
+  const S = [1, 0, 0, 0, 0, 0, j < 0 ? 1 : 0, 1, .5]; if (j >= 0) S[1 + j] = .9;   // besoins vus comme elle les voit : seuls les pressants comptent
+  const { p } = intentProbs(S), nV = B.vocab.length; let b = nV; for (let i = 0; i < nV; i++) if (p[i] > p[b]) b = i;
+  return (b === nV ? 'babiller' : '« ' + escH(B.vocab[b]) + ' »') + ' ' + Math.round(p[b] * 100) + ' %';
+}
+function intendWord() {
+  resolveIntent(true);
+  const S = intentState(), { p, PH } = intentProbs(S), nV = B.vocab.length;
+  let u = Math.random(), k = 0; while (k < nV && (u -= p[k]) > 0) k++;
+  pendingI = { k, S, p, PH, t: B.ticks, r: 0, said: false, f: actF };
+  regs.PF = 1;
+  return k < nV ? k : -1;
+}
+function intentOutcome(r) {   // ce qui arrive après qu'elle a parlé, plus fort si c'est tout de suite après
+  const P = pendingI; if (!P || !P.said) return; const dt = B.ticks - P.t; if (dt > 600) return;
+  P.r = clamp(P.r + r * Math.exp(-dt / 300), -1, 1.5);
+}
+function resolveIntent(force) {   // gradient de politique (REINFORCE) avec un critique comme référence
+  const P = pendingI; if (!P || (!force && B.ticks - P.t < 600)) return; pendingI = null;
+  if (!P.said) return;
+  const S = P.S, nV = P.p.length - 1; let s2 = 0, V = 0; for (let s = 0; s < NSI; s++) { s2 += S[s] * S[s]; V += B.WV[s] * S[s]; }
+  const adv = clamp(P.r - V, -1, 1);
+  for (let s = 0; s < NSI; s++) B.WV[s] += .2 * adv * S[s] / s2;
+  const lr = .8 / s2;
+  for (let i = 0; i <= nV; i++) { const gi = (i === P.k ? 1 : 0) - P.p[i]; if (Math.abs(gi) < 1e-5) continue; const col = i < nV ? i : NW; for (let s = 0; s < NSI; s++) B.WQ[s * NQ + col] = clamp(B.WQ[s * NQ + col] + lr * adv * gi * S[s], -8, 8); }
+  for (let g = 0; g < 3; g++) { let e = 0; for (let i = 0; i < nV; i++) e += P.p[i] * P.PH[i][g]; const own = P.k < nV ? P.PH[P.k][g] : 0; B.WG[g] = clamp(B.WG[g] + .4 * adv * (own - e), -4, 8); }
+  B.st.intents = (B.st.intents || 0) + 1; memDirty = true;
+  if (P.k < nV && P.r > .3 && P.sim > .6) {
+    const w = B.vocab[P.k]; let dn = 0; for (let j = 1; j < NEEDS.length; j++) if (S[1 + j] > S[1 + dn]) dn = j;
+    if (S[6] > .4) { B.st.calledToi = (B.st.calledToi || 0) + 1; once('toi:' + w, `T’a appelée « ${P.txt} » en te voyant revenir, et tu as répondu`); }
+    else if (S[1 + dn] > .3) { B.st.asked = (B.st.asked || 0) + 1; once('demande' + dn + w, `A demandé « ${P.txt} » quand elle ressentait ${NEED_FEEL[NEEDS[dn][0]]}, et ça a marché`); }
   }
 }
 function wordForActs(act) {   // un mot évoqué par toutes les catégories actives, chacune selon sa ressemblance
-  let best = null, bs = 0, bp = -1;
-  for (let p = 0; p < NS; p++) { if (act[p] < .2) continue; const wf = wordFor(p); if (wf && act[p] * wf.s > bs) { bs = act[p] * wf.s; best = wf.w; bp = p; } }
+  let best = null, bs = 0, bp = -1, mx = 0; for (let p = 0; p < NS; p++) mx = Math.max(mx, act[p]);
+  for (let p = 0; p < NS; p++) { if (act[p] < .2 || act[p] < .9 * mx) continue; const wf = wordFor(p); if (wf && act[p] * wf.s > bs) { bs = act[p] * wf.s; best = wf.w; bp = p; } }   // seules les catégories qui l'emportent presque évoquent leur mot
   return best ? { w: best, s: bs, p: bp } : null;
 }
 function wordFor(p) {   // le mot le plus propre à cette forme (un mot lié à toutes les formes ne dit rien)
@@ -866,12 +975,13 @@ function mergeObj(a, b) {   // b rejoint a, puis sa place est rendue (a peut êt
   B.objs.splice(b, 1); B.seenO.splice(b, 1); B.AO.copyWithin(b * NW, (b + 1) * NW); B.AO.fill(0, (NO - 1) * NW); B.AE.copyWithin(b * EMO.length, (b + 1) * EMO.length); B.AE.fill(0, (NO - 1) * EMO.length);
 }
 // deux catégories fusionnent quand elles se ressemblent assez, sauf si tu leur as donné des noms différents (les mots séparent les concepts)
-const canMerge = (sim, wa, wb) => sim >= MERGE && !(wa && wb && wa !== wb);
-const MERGE = .8;
+const canMerge = (sim, wa, wb, th = MERGE) => sim >= th && !(wa && wb && wa !== wb);
+const MERGE = .8, MERGE_S = .82;   // formes : seuil réglé pour la vision apprise (deux dessins du même rond fusionnent, un rond et un carré non)
 function consolidate() {
   const today = B.lastCons ?? B.ticks, days = (B.ticks - today) / DAY, st = B.st;
   B.lastCons = B.ticks; const before = { s: st.mergedS, o: st.mergedO, f: st.faded };
   recentShapes = []; imagine = null; evoke = null;
+  if (B.V1.drift > 1) reanchor();   // la nuit, elle revoit ses formes avec ses filtres du jour
   // 1. déclin des liens que rien n'a entretenus pendant la journée ; un lien fort (répété, ou appris dans l'émotion) résiste longtemps
   const usedW = i => (B.seenW[i] ?? 0) >= today;
   const fade = (M, rows, usedRow) => { for (let r0 = 0; r0 < rows; r0++) { if (usedRow(r0)) continue; for (let i = 0; i < B.vocab.length; i++) { const j = r0 * NW + i; if (!M[j] || usedW(i)) continue; M[j] *= Math.pow(1 - .05 * (1 - M[j]), days); if (M[j] < .01) { M[j] = 0; st.faded++; } } } };
@@ -881,7 +991,7 @@ function consolidate() {
   for (let again = true; again;) {
     again = false;
     for (let p = 0; p < NS && !again; p++) for (let q = p + 1; q < NS && !again; q++) {
-      if (!B.useS[p] || !B.useS[q] || !canMerge(Math.min(catSim(p, q), catSim(q, p)), named(B.A, p), named(B.A, q))) continue;
+      if (!B.useS[p] || !B.useS[q] || !canMerge(Math.min(catSim(p, q), catSim(q, p)), named(B.A, p), named(B.A, q), MERGE_S)) continue;
       const [a, b] = B.useS[p] >= B.useS[q] ? [p, q] : [q, p]; mergeShape(a, b); st.mergedS++; again = true;
     }
   }
@@ -940,10 +1050,9 @@ function reward(rw, a, f) {   // erreur de prédiction de la récompense : renfo
 function startTyping() {
   typing = { txt: '', keys: [], next: 2, need: needs(), el: null };
   if (!echo && evoke && B.ticks - evoke.t < 120) { echo = { s: [...evoke.w].map(norm).filter(c => c !== null), ptr: 0, evoked: evoke.w, toi: evoke.toi, str: clamp(evoke.s * 3.5, .3, 1) }; evoke = null; }
-  if (!echo) {   // un besoin pressant fait revenir le mot qui a déjà marché pour lui
-    const n = needs(); let dn = 0; for (let j = 1; j < n.length; j++) if (n[j] > n[dn]) dn = j;
-    const wn = n[dn] > .55 ? wordForNeed(dn) : null;
-    if (wn && wn.s > .3 && Math.random() < wn.s) { echo = { s: [...wn.w].map(norm).filter(c => c !== null), ptr: 0, evoked: wn.w, need: dn, str: clamp(wn.s * 3.5, .3, 1) }; cands.push({ src: 5, label: `${NEEDS[dn][1].toLowerCase()} : « ${wn.w} »`, s: .7 }); }
+  if (!echo) {   // rien à répéter : le réseau « vouloir dire » choisit un mot à essayer, ou de babiller
+    const i = intendWord();
+    if (i >= 0) { const w = B.vocab[i]; echo = { s: [...w].map(norm).filter(c => c !== null), ptr: 0, evoked: w, want: i, str: clamp(.5 + pendingI.p[i] * 2, .5, 1) }; cands.push({ src: 5, label: `l’envie de dire « ${w} »`, s: .6 }); }
   }
 }
 function typeTick() {
@@ -956,7 +1065,7 @@ function typeTick() {
   let dn = 0; for (let j = 1; j < 5; j++) if (n[j] > n[dn]) dn = j;
   for (let k = 0; k < K; k++) logit[k] = lmW * Math.log(p[k] + 1e-4) + 3 * B.NK[dn * K + k] * n[dn];
   if (echo && echo.ptr < echo.s.length) {   // imitation : le système miroir traduit ta touche vue en geste
-    const t = KI.get(echo.s[echo.ptr]); for (let k = 0; k < K; k++) logit[k] += 7 * B.MI[t * K + k] * (echo.toi || echo.need !== undefined ? 1.3 : .5 + H.thermo) * (echo.str || 1);   // un mot voulu (t'appeler, demander) se dit avec plus d'application qu'un simple écho
+    const t = KI.get(echo.s[echo.ptr]); for (let k = 0; k < K; k++) logit[k] += 7 * B.MI[t * K + k] * (.5 + H.thermo) * (echo.str || 1);
     regs.MI = Math.max(regs.MI, B.MI[t * K + t]);
   }
   const recent = typing.keys.slice(-5);   // adaptation neuronale : un geste qui vient d'être répété perd de sa force
@@ -981,13 +1090,13 @@ function finishTyping() {
   const t = typing; typing = null; if (!t) return;
   if (t.el) t.el.remove();
   const txt = t.txt.trim(); act = 'écouter'; actT = B.ticks;
-  if (!txt) return;
+  if (!txt) { if (pendingI && !pendingI.said) pendingI = null; return; }
   say('elle', txt); B.st.said++;
+  if (pendingI && !pendingI.said && pendingI.k === pendingI.p.length - 1) { pendingI.said = true; pendingI.t = B.ticks; }   // elle a babillé : ce qui suit compte aussi
   let rw = 0;
   if (echo && echo.s.length) {
     const sim = dice(echo.s.join(''), txt); rw += sim;
-    if (echo.need !== undefined) { if (sim > .6) { B.st.asked = (B.st.asked || 0) + 1; once('demande' + echo.need, `A demandé « ${txt} » pour ${NEED_FEEL[NEEDS[echo.need][0]]}`); } }
-    else if (echo.toi) { if (sim > .6) { B.st.calledToi = (B.st.calledToi || 0) + 1; once('toi:' + echo.evoked, `T’a appelée « ${txt} » en te voyant revenir`); } }
+    if (echo.want !== undefined) { if (pendingI) { pendingI.said = true; pendingI.t = B.ticks; pendingI.sim = sim; pendingI.txt = txt; } }
     else if (echo.evoked) { if (sim > .6) { B.st.named = (B.st.named || 0) + 1; once('nom:' + echo.evoked, `A nommé ton dessin : « ${txt} »`); } }
     else { B.st.imit = B.st.imit * .8 + sim * .2; if (sim > .7 && echo.s.length >= 3) once('imit1', `A imité ton message pour la première fois : « ${txt} »`); }
   }
@@ -1015,7 +1124,7 @@ function needRelief(n0, n1) {
       if (d > .1 && lastSaid.keys.length) once('besoin' + j, `A appris qu’on lui répond quand elle dit « ${lastSaid.keys.map(k => KEYS[k]).join('')} » pour ${NEED_FEEL[NEEDS[j][0]]}`);
     }
   }
-  if (gain > .02) { B.H.da = clamp(B.H.da + gain * 1.5, -1, 1); if (lastSaid) reward(gain * 2, lastSaid.act, lastSaid.f); }
+  if (gain > .02) { intentOutcome(gain * 2); B.H.da = clamp(B.H.da + gain * 1.5, -1, 1); if (lastSaid) reward(gain * 2, lastSaid.act, lastSaid.f); }
 }
 
 /* ---------- dessiner ---------- */
@@ -1262,12 +1371,16 @@ function walls(o, g, i) {
 function physStep(dt) {
   const P = B.pl, T = P.toys, bd = P.bod, kin = i => (uHeld && uHeld.i === i) || P.hold === i;
   for (const o of T) o.gr = false;
-  const glass = caseWalls();
+  const glass = caseWalls(), was = T.map((o, i) => [o.x, o.y, inCase(i)]);   // la vitre est étanche : rien n'y entre ni n'en sort à travers le verre
   const kk = Math.min(1, (P.kb || 8) * dt); bd.vx += (P.cmd[0] - bd.vx) * kk; bd.vy += (P.cmd[1] - bd.vy) * kk;
   bd.x += bd.vx * dt; bd.y += bd.vy * dt;
   T.forEach((o, i) => {
     if (uHeld && uHeld.i === i) return;
-    if (P.hold === i) { o.x = bd.x + P.hox; o.y = bd.y + P.hoy; o.vx = bd.vx; o.vy = bd.vy; return; }
+    if (P.hold === i) {   // tenu : il suit son corps, mais la vitre l'arrête (il lui échappe s'il la heurte)
+      const nx = bd.x + P.hox, ny = bd.y + P.hoy, V = P.vit, g = TOYS[i], rr = g.sh === 'c' ? g.r : Math.max(g.w, g.h) / 2;
+      if ((V && V.on && nx + rr > V.x0 && nx - rr < V.x1 && ny + rr > V.y0 && ny - rr < V.y1) || nx - rr < 0 || nx + rr > WW || ny - rr < 0) { P.hold = -1; o.vx = o.vy = 0; cands.push({ src: 3, label: `${g.nom} lui échappe`, s: .5 }); return; }
+      o.x = nx; o.y = ny; o.vx = bd.vx; o.vy = bd.vy; return;
+    }
     o.vy += GRAV * dt; o.x += o.vx * dt; o.y += o.vy * dt;
   });
   for (let it = 0; it < 3; it++) {
@@ -1276,6 +1389,7 @@ function physStep(dt) {
     for (const W of glass) { if (contact(W.o, W.g, bd, BODY_G, true, false) > 0) touchGlass = true; T.forEach((o, i) => { if (!kin(i)) contact(W.o, W.g, o, TOYS[i], true, false); }); }
     walls(bd, geomOf(-1), -1); T.forEach((o, i) => { if (!kin(i)) walls(o, TOYS[i], i); });
   }
+  if (glass.length) T.forEach((o, i) => { if (uHeld && uHeld.i === i) return; if (inCase(i) !== was[i][2]) { o.x = was[i][0]; o.y = was[i][1]; o.vx *= -.2; o.vy *= -.2; } });   // traversé le verre d'un coup : il rebondit
   T.forEach((o, i) => {
     if (kin(i)) return;
     if (o.gr) { o.vx *= Math.exp(-TOYS[i].mu * dt); if (Math.abs(o.vx) < .02) o.vx = 0; }
@@ -1378,12 +1492,34 @@ function playLearn(delta) {   // dopamine : renforcer ce qui a précédé une bo
   for (let k = 0; k < 3 * NPF; k++) N.Wa[k] = clamp(N.Wa[k] + .08 * delta * pl.e[k] / n2, -20, 20);
   regs.BG = Math.max(regs.BG || 0, Math.abs(delta)); B.H.da = clamp(B.H.da + .1 * delta, -1, 1);
 }
-function startPlay() {   // préfrontal : choisir un jouet, plutôt celui qu'elle ne comprend pas encore
+/* préfrontal du jeu : un petit réseau note chaque jouet d'après ce qu'elle en perçoit et en sait, puis elle en choisit un.
+   À la naissance, quelques penchants légers ; ensuite elle apprend quels jouets valent la peine par ce que rapportent les parties (surprises, prises, ta réaction). */
+const NTZ = 11, NTH = 8, NTF = NTZ + NTH;
+let TPRJ = null;
+function tselZ(i, im) {
+  const P = B.pl, k = P.know[i], b = P.bel[i], o = view(i), bd = P.bod, t = P.toys[i];
+  const z = [1, k.pe, 1 / (1 + k.touch * .15), i === im ? 1 : 0, i === P.lastUserToy && B.ticks - userPlayT < 300 ? 1 : 0, b.hid ? 1 : 0, b.hid ? b.conf : 1, inCase(i) ? 1 : 0, Math.hypot(o.x - bd.x, o.y - bd.y) / 4, b.hid ? 0 : Math.min(1, Math.hypot(t.vx, t.vy) / 3), B.ticks - P.want[i] < 900 ? 1 : 0];
+  if (!TPRJ) { const g = mulberry((B.seed ^ 0x2c1b3c6d) >>> 0); TPRJ = Float32Array.from({ length: NTH * NTZ }, () => (g() * 2 - 1) * 1.2); }
+  const x = new Float32Array(NTF); x.set(z); for (let h = 0; h < NTH; h++) { let v = 0; for (let q = 0; q < NTZ; q++) v += TPRJ[h * NTZ + q] * z[q]; x[NTZ + h] = Math.tanh(v); }
+  return x;
+}
+function tselLearn(c, R) {   // gradient de politique : le jouet choisi gagne si la partie a rapporté plus que d'habitude
+  const S = B.pl.tsel; S.sd = S.sd ?? .5; const d = R - S.b, adv = clamp(d / (S.sd + .2), -2, 2);   // surprise relative : comparée à ce que rapporte une partie d'habitude, et à combien ça varie
+  S.b += .05 * d; S.sd += .05 * (Math.abs(d) - S.sd); S.n++;
+  const e = new Float32Array(NTF); c.Z.forEach((z, i) => { if (z) for (let q = 0; q < NTF; q++) e[q] += c.p[i] * z[q]; });
+  const zk = c.Z[c.k]; let n2 = 1; for (let q = 0; q < NTF; q++) n2 += zk[q] * zk[q];
+  for (let q = 0; q < NTF; q++) S.W[q] = clamp(S.W[q] + .4 * adv * (zk[q] - e[q]) / n2, -6, 6);
+}
+function startPlay() {
   const P = B.pl, t = B.ticks, im = imagine && t - imagine.t < 150 ? toyFor(imagine) : -1;
-  const sc = P.know.map((k, i) => { const c = P.bel[i].hid ? P.bel[i].conf : 1; if (c < .15) return -1e9; return k.pe * 1.5 + .5 / (1 + k.touch * .15) + (i === im ? 2.5 : 0) + (i === P.lastUserToy && t - userPlayT < 300 ? 1 : 0) + (P.bel[i].hid ? .6 : 0) + Math.log(c); });
-  if (sc.every(v => v < -1e8)) { pplan = null; return; }   // elle ne croit plus à aucun jouet
-  const ex = sc.map(v => Math.exp(v / .35)), z = ex.reduce((a, b) => a + b, 0); let u = Math.random() * z, i = 0; while (i < ex.length - 1 && (u -= ex[i]) > 0) i++;
-  pplan = { i, t0: t, rw: 0, r: 0, touched: false, search: P.bel[i].hid, locked: inCase(i), x: null, V: 0, e: new Float32Array(3 * NPF), ec: new Float32Array(NPF), nz: [0, 0, 0], glassT: 0 };
+  if (!P.tsel) { const W = new Array(NTF).fill(0); W[1] = .5; W[2] = .3; W[3] = 1; W[4] = .5; P.tsel = { W, b: 0, n: 0 }; }   // penchants de naissance, légers : ce qui la surprend, ce qu'elle connaît peu, ce dont tu viens de parler, ce avec quoi tu joues ; tout le reste s'apprend
+  const Z = P.know.map((k, i) => (P.bel[i].hid && P.bel[i].conf < .15) ? null : tselZ(i, im));   // un jouet oublié n'est plus dans sa tête
+  if (Z.every(z => !z)) { pplan = null; return; }   // elle ne croit plus à aucun jouet
+  const sc = Z.map(z => { if (!z) return -1e9; let v = 0; for (let q = 0; q < NTF; q++) v += P.tsel.W[q] * z[q]; return v; });
+  const m = Math.max(...sc), ex = sc.map(v => Math.exp(v - m)), zz = ex.reduce((a, b) => a + b, 0), pr = ex.map(v => v / zz);
+  let u = Math.random(), i = 0; while (i < pr.length - 1 && (u -= pr[i]) > 0) i++;
+  while (!Z[i]) i = (i + 1) % Z.length;
+  pplan = { sel: { Z, p: pr, k: i }, i, t0: t, rw: 0, r: 0, touched: false, search: P.bel[i].hid, locked: inCase(i), x: null, V: 0, e: new Float32Array(3 * NPF), ec: new Float32Array(NPF), nz: [0, 0, 0], glassT: 0 };
   if (pplan.search) { cands.push({ src: 5, label: `chercher ${TOYS[i].nom} derrière l’écran`, s: .7 }); once('cherche-cache', `A cherché ${TOYS[i].nom} derrière l’écran`); }
   cands.push({ src: 5, label: i === im ? `« ${imagine.w} » : elle va vers ${TOYS[i].nom}` : `l’envie de jouer avec ${TOYS[i].nom}`, s: i === im ? .8 : .45 }); regs.PF = .6;
   if (i === im) once('cherche', `Est allée vers ${TOYS[i].nom} quand tu as dit « ${imagine.w} »`);
@@ -1423,7 +1559,7 @@ function playPolicy() {   // à chaque pensée : apprendre du pas précédent, p
 function playReward() {   // ce qui fait plaisir à son cerveau pendant le jeu (des instincts, pas des gestes)
   const P = B.pl, pl = pplan, i = pl.i, T = TOYS[i], bd = P.bod, o = view(i), d = Math.hypot(o.x - bd.x, o.y - bd.y);
   let r = 0;
-  if (pl.dPrev !== undefined) r += .5 * (pl.dPrev - d); pl.dPrev = d;   // se rapprocher de ce qu'elle veut
+  if (pl.dPrev !== undefined) { r += .5 * (pl.dPrev - d); pl.sh = (pl.sh || 0) + .5 * (pl.dPrev - d); } pl.dPrev = d;   // se rapprocher de ce qu'elle veut (un guide pour le geste, pas une raison de choisir un jouet lointain)
   if (touchNow[i] && P.hold !== i) {
     if (!pl.touched) {   // toucher ce qu'elle voulait
       pl.touched = true; r += .3; P.know[i].touch++; P.st.touch++; perceiveToy(i); cands.push({ src: 3, label: `son corps touche ${T.nom}`, s: .45 });
@@ -1444,6 +1580,7 @@ function endPlay(interrupted) {
   if (pl.x) playLearn(pl.r - pl.V);   // la fin de la partie : plus rien à attendre
   pplan = null; B.pl.hold = -1; B.pl.vd = null;
   const N = B.pl.net; N.n++; N.skill = N.skill * .95 + .05 * (pl.touched ? 1 : 0); B.pl.st.bouts++;
+  if (pl.sel) { tselLearn(pl.sel, clamp((pl.rw - (pl.sh || 0)) * 120 / Math.max(40, B.ticks - pl.t0), -3, 5)); lastBout = { sel: pl.sel, t: B.ticks, soc: false }; }   // ce qu'une partie a rapporté, rapporté à sa durée : une partie interrompue n'est pas une mauvaise partie
   if (!interrupted) { reward(clamp(pl.rw / 2, -.2, 1), 'jouer', actF); lastSaid = { t: B.ticks, act: 'jouer', f: actF, keys: [], need: needs() }; }
 }
 /* toi dans la zone de jeu : attraper, déplacer, lancer */
@@ -1561,6 +1698,7 @@ function tick() {
     if (act === 'écouter' && dur === 25) reward(0, 'écouter', actF);
   }
   playTick(); faceTick();
+  if (pendingI && B.ticks - pendingI.t >= 600) resolveIntent(false);
   if (lastUserT !== prevUserT) { if (lastUserT - prevUserT > 600) arrival(); prevUserT = lastUserT; }
   if (grp && B.ticks - grp.tEnd > 25) finalizeGroup();
   if (visDirty && ++sinceVis > 5) { sinceVis = 0; visDirty = false; see(); }
@@ -1699,15 +1837,18 @@ function renderMemory() {
   } else if (memTab === 'formes') {
     const sh = []; for (let p = 0; p < NS; p++) if (B.useS[p]) { const wf = wordFor(p); sh.push([p, (wf && wf.s > .15 ? wf.w : '·') + ' ×' + Math.round(B.useS[p])]); }
     const ob = B.objs.map((o, i) => { const wf = wordForO(i); return [{ o: i }, (wf && wf.s > .15 ? wf.w : '·') + ' ×' + o.use]; });
-    V.innerHTML = `<p class="hint">Voie ventrale : une catégorie par forme distincte, nommée si un mot y est lié. Objets : dessins en plusieurs traits. À chaque sommeil, les catégories qui se ressemblent fusionnent, sauf si tu leur as donné des noms différents. Fusions : ${st.mergedS || 0} formes, ${st.mergedO || 0} objets. Places recyclées : ${st.recycled || 0}. Liens mot-image effacés faute d'usage : ${st.faded || 0}.</p><div><h3>formes (${sh.length}/${NS})</h3><div class="thumbs" id="mvS"></div></div><div><h3>objets (${ob.length}/${NO})</h3><div class="thumbs" id="mvO"></div></div><div><h3>ce que son geste sait tracer · ${B.mot.demo} gestes vus, ${B.mot.self} appris en se regardant, ${B.mot.replay} rejoués la nuit</h3><div class="thumbs" id="mvM"></div></div>`;
+    V.innerHTML = `<p class="hint">Voie ventrale : une catégorie par forme distincte, nommée si un mot y est lié. Objets : dessins en plusieurs traits. À chaque sommeil, les catégories qui se ressemblent fusionnent, sauf si tu leur as donné des noms différents. Fusions : ${st.mergedS || 0} formes, ${st.mergedO || 0} objets. Places recyclées : ${st.recycled || 0}. Liens mot-image effacés faute d'usage : ${st.faded || 0}.</p><div><h3>formes (${sh.length}/${NS})</h3><div class="thumbs" id="mvS"></div></div><div><h3>objets (${ob.length}/${NO})</h3><div class="thumbs" id="mvO"></div></div><div><h3>ses filtres visuels (V1), formés en regardant · ${Array.from(B.V1.n).filter(Boolean).length}/${NK1}</h3><canvas id="mvF" width="${NK1 * 30}" height="30" style="width:${NK1 * 15}px;max-width:100%;image-rendering:pixelated"></canvas></div><div><h3>ce que son geste sait tracer · ${B.mot.demo} gestes vus, ${B.mot.self} appris en se regardant, ${B.mot.replay} rejoués la nuit</h3><div class="thumbs" id="mvM"></div></div>`;
     thumbs('#mvS', sh, 'aucune'); thumbs('#mvO', ob, 'aucun');
+    { const g = $('#mvF').getContext('2d'); g.fillStyle = '#f4f3ee'; g.fillRect(0, 0, NK1 * 30, 30);
+      for (let f = 0; f < NK1; f++) { if (!B.V1.n[f]) continue; let m = 1e-6; for (let k = 0; k < KD; k++) m = Math.max(m, Math.abs(B.V1.W[f * KD + k]));
+        for (let k = 0; k < KD; k++) { const v = B.V1.W[f * KD + k] / m; g.fillStyle = v > 0 ? `rgba(255,106,61,${v})` : `rgba(60,60,60,${-v * .5})`; g.fillRect(f * 30 + 1 + (k % KP) * 4, 1 + (k / KP | 0) * 4, 4, 4); } } }
     { const el = $('#mvM'), top = sh.slice().sort((a, b) => B.useS[b[0]] - B.useS[a[0]]).slice(0, 12); el.innerHTML = top.length ? '' : '<span class="hint">aucun</span>';
       for (const [q, w] of top) { const f = document.createElement('figure'), c = document.createElement('canvas'); c.width = c.height = 128; f.appendChild(c); const g = c.getContext('2d'); g.strokeStyle = '#ff6a3d'; g.lineWidth = 6; g.lineCap = g.lineJoin = 'round'; const tr = motorTrace(oneHot(q)); g.beginPath(); tr.forEach(([x, y], i) => { const X = 64 + x * 90, Y = 64 + y * 90; i ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.stroke(); const b = document.createElement('b'); b.textContent = w; f.appendChild(b); el.appendChild(f); } }
   } else if (memTab === 'miroir') {
     const kb = ROWS.map(row => `<div>${[...row].map(k => { const v = B.MI[KI.get(k) * K + KI.get(k)]; return `<b style="background:color-mix(in srgb,var(--her) ${Math.round(v * 100)}%,var(--soft))" title="${k} : ${Math.round(v * 100)} %">${k}</b>`; }).join('')}</div>`).join('');
     V.innerHTML = `<p class="hint">Système miroir : pour chaque touche, à quel point voir la touche déclenche le geste qui la produit. Appris en se voyant taper. Maîtrisées : ${pct(mirrorLevel())}.</p><div class="kb" id="memKb">${kb}</div>`;
   } else if (memTab === 'besoins') {
-    V.innerHTML = `<p class="hint">Ce qu'elle a appris à « dire » pour chaque besoin : les touches de ses cris qui ont été suivies d'un soulagement, et le mot entendu juste avant (ce mot lui revient quand le besoin presse).</p><table class="hm"><tr><th>besoin</th><th>son cri appris</th><th style="text-align:right">force</th><th>son mot</th></tr>${NEEDS.map(([k, l], j) => { const top = Array.from({ length: K }, (_, q) => [q, B.NK[j * K + q]]).sort((a, b) => b[1] - a[1]).filter(x => x[1] > .01).slice(0, 6); return `<tr><th>${l}</th><td style="text-align:left;color:var(--her)">${top.length ? escH(top.map(([q]) => KEYS[q] === ' ' ? '␣' : KEYS[q]).join('')) : '·'}</td><td>${top.length ? top[0][1].toFixed(2) : '0'}</td><td style="text-align:left;color:var(--her)">${(() => { const wn = wordForNeed(j); return wn && wn.s > .1 ? '« ' + escH(wn.w) + ' » ' + wn.s.toFixed(2) : '·'; })()}</td></tr>`; }).join('')}</table>`;
+    V.innerHTML = `<p class="hint">Ce qu'elle a appris à « dire » pour chaque besoin : les touches de ses cris qui ont été suivies d'un soulagement, et le mot que son réseau « vouloir dire » choisirait le plus souvent quand ce besoin presse (avec sa probabilité). Ce choix n'est appris que par ce qui suit : un besoin soulagé, ta réponse, ton émotion. Babiller : ne viser aucun mot.</p><table class="hm"><tr><th>besoin</th><th>son cri appris</th><th style="text-align:right">force</th><th>ce qu'elle veut dire</th></tr>${NEEDS.map(([k, l], j) => { const top = Array.from({ length: K }, (_, q) => [q, B.NK[j * K + q]]).sort((a, b) => b[1] - a[1]).filter(x => x[1] > .01).slice(0, 6); return `<tr><th>${l}</th><td style="text-align:left;color:var(--her)">${top.length ? escH(top.map(([q]) => KEYS[q] === ' ' ? '␣' : KEYS[q]).join('')) : '·'}</td><td>${top.length ? top[0][1].toFixed(2) : '0'}</td><td style="text-align:left;color:var(--her)">${intentTop(j)}</td></tr>`; }).join('')}<tr><th>quand tu reviens</th><td></td><td></td><td style="text-align:left;color:var(--her)">${intentTop(-1)}</td></tr></table><p class="hint">Associations qu'elle a appris à écouter : mots familiers ${B.WG[0].toFixed(2)}, mot entendu avant un soulagement ${B.WG[1].toFixed(2)}, mot qui va avec toi ${B.WG[2].toFixed(2)}.</p>`;
   } else if (memTab === 'jeu') {
     const P = B.pl, f2 = v => v.toFixed(2), okC = c => c && (c.o ?? c.p) >= 0;
     V.innerHTML = `<p class="hint">Ce qu'elle a appris des jouets en les touchant et en te regardant jouer. « Roule » : part de sa vitesse qu'elle s'attend à voir le jouet garder une demi-seconde après une poussée. « Rebond » : part de la vitesse qu'elle attend après une chute (valeur réelle entre parenthèses). Surprise : son erreur récente.</p>
@@ -1727,7 +1868,7 @@ const mirrorLevel = () => { let s = 0; for (let k = 0; k < K; k++) s += B.MI[k *
 const enc = (arr, sc) => { const q = new Int16Array(arr.length); for (let i = 0; i < arr.length; i++) q[i] = Math.max(-32767, Math.min(32767, Math.round(arr[i] * sc))); let s = ''; const u = new Uint8Array(q.buffer); for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
 const dec = (b, sc, n) => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); const q = new Int16Array(u.buffer), f = new Float32Array(n); for (let i = 0; i < n; i++) f[i] = q[i] / sc; return f; };
 function serialize() {
-  return { v: 2, fv: 3, nr: NR, dims: [NS, NO, NW], lmHist: B.lmHist, lmGrowN: B.lmGrowN, seed: B.seed, name: B.name, born: B.born, ticks: B.ticks, awake: B.awake, nights: B.nights, H: B.H, Wout: enc(B.Wout, 2000), MI: enc(B.MI, 30000), NK: enc(B.NK, 30000), P: enc(B.P, 30000), SP: enc(B.SP, 2000), bg: B.bg, wA: B.wA, wE: B.wE, wE2: B.wE2, drawSkill: B.drawSkill, freq: Array.from(B.freq), st: B.st, eps: B.eps.slice(-80).map(e => ({ who: e.who, txt: e.txt.slice(0, 120), tag: +e.tag.toFixed(2), n: e.n.map(x => +x.toFixed(2)), t: e.t, toy: e.toy })), wc: B.wc || {}, sw: B.sw || {}, journal: B.journal, chat: B.chat.slice(-40), dream: B.dream, words: [...userWords].slice(-300), PF: enc(B.PF, 10000), EX: B.EX, useS: Array.from(B.useS), seenS: B.seenS, seenO: B.seenO, seenW: B.seenW, lastCons: B.lastCons, savedAt: Date.now(), vocab: B.vocab, A: enc(B.A, 30000), cb: B.cb, dreamShapes: B.dreamShapes, objs: B.objs, AO: enc(B.AO, 30000), AT: enc(B.AT, 30000), AN: enc(B.AN, 30000), AE: B.AE ? enc(B.AE, 30000) : null, DW: enc(B.DW, 1000), mot: B.mot, pl: B.pl };
+  return { v: 2, fv: 4, V1: { W: enc(B.V1.W, 10000), n: Array.from(B.V1.n), drift: B.V1.drift }, nr: NR, dims: [NS, NO, NW], lmHist: B.lmHist, lmGrowN: B.lmGrowN, seed: B.seed, name: B.name, born: B.born, ticks: B.ticks, awake: B.awake, nights: B.nights, H: B.H, Wout: enc(B.Wout, 2000), MI: enc(B.MI, 30000), NK: enc(B.NK, 30000), P: enc(B.P, 30000), SP: enc(B.SP, 2000), bg: B.bg, wA: B.wA, wE: B.wE, wE2: B.wE2, drawSkill: B.drawSkill, freq: Array.from(B.freq), st: B.st, eps: B.eps.slice(-80).map(e => ({ who: e.who, txt: e.txt.slice(0, 120), tag: +e.tag.toFixed(2), n: e.n.map(x => +x.toFixed(2)), t: e.t, toy: e.toy })), wc: B.wc || {}, sw: B.sw || {}, journal: B.journal, chat: B.chat.slice(-40), dream: B.dream, words: [...userWords].slice(-300), PF: enc(B.PF, 10000), EX: B.EX, useS: Array.from(B.useS), seenS: B.seenS, seenO: B.seenO, seenW: B.seenW, lastCons: B.lastCons, savedAt: Date.now(), vocab: B.vocab, A: enc(B.A, 30000), cb: B.cb, dreamShapes: B.dreamShapes, objs: B.objs, AO: enc(B.AO, 30000), AT: enc(B.AT, 30000), AN: enc(B.AN, 30000), WQ: enc(B.WQ, 1000), WV: Array.from(B.WV), WG: B.WG, AE: B.AE ? enc(B.AE, 30000) : null, AES: enc(B.AES, 30000), DW: enc(B.DW, 1000), mot: B.mot, pl: B.pl };
 }
 function restore(d) {
   if (!d || d.v !== 2) return;
@@ -1741,10 +1882,11 @@ function restore(d) {
   const [oS, oO, oW] = d.dims || [24, 24, 200];   // anciennes mémoires plus petites : on recopie ligne par ligne dans les nouvelles
   const grid = (b, sc, rows, cols, R, C) => { const src = dec(b, sc, rows * cols), out = new Float32Array(R * C); for (let i = 0; i < Math.min(rows, R); i++) for (let j = 0; j < Math.min(cols, C); j++) out[i * C + j] = src[i * cols + j]; return out; };
   const pad = (a, n, v) => { const o = Array.from(a || []).slice(0, n); while (o.length < n) o.push(v); return o; };
-  if (d.PF) { B.PF = grid(d.PF, 10000, oS, NF, NS, NF); B.EX = pad(d.EX, NS, null); }
+  B.V1 = d.fv === 4 && d.V1 ? { W: dec(d.V1.W, 10000, NK1 * KD), n: Float32Array.from(d.V1.n), drift: d.V1.drift || 0 } : { W: new Float32Array(NK1 * KD), n: new Float32Array(NK1), drift: 0 };
+  if (d.PF) { if (d.fv === 4) B.PF = grid(d.PF, 10000, oS, NF, NS, NF); B.EX = pad(d.EX, NS, null); }
   else if (d.PS) {   // ancienne vision en pixels : ses formes apprises sont réinterprétées en traits visuels
     const PS = dec(d.PS, 30000, oS * SH);
-    for (let p = 0; p < oS; p++) { if (!d.useS[p]) continue; const pts = rasterPath(PS, p); if (pts.length > 2) { B.PF.set(feat(pts), p * NF); B.EX[p] = normEx(pts); } }
+    for (let p = 0; p < oS; p++) { if (!d.useS[p]) continue; const pts = rasterPath(PS, p); if (pts.length > 2) B.EX[p] = normEx(pts); }
   }
   if (d.useS) { B.useS = Float32Array.from(pad(d.useS, NS, 0)); B.vocab = d.vocab || []; B.A = grid(d.A, 30000, oS, oW, NS, NW); B.cb = d.cb; B.dreamShapes = d.dreamShapes || []; }
   if (d.objs) { B.objs = d.objs; B.AO = grid(d.AO, 30000, oO, oW, NO, NW); }
@@ -1752,12 +1894,15 @@ function restore(d) {
   B.DW = d.DW ? dec(d.DW, 1000, 2 * (MR + 1)) : new Float32Array(2 * (MR + 1)); B.mot = d.mot || { demo: 0, self: 0, replay: 0, skill: 0, cnt: [] }; B.mot.cnt = B.mot.cnt || [];
   if (!d.DW) motorReplay(Math.min(120, 3 * B.useS.filter(u => u).length));   // une mémoire d'avant le réseau moteur : il apprend d'abord en rejouant les formes qu'elle connaît
   B.AE = d.AE ? grid(d.AE, 30000, oO, EMO.length, NO, EMO.length) : new Float32Array(NO * EMO.length);
+  B.AES = d.AES ? grid(d.AES, 30000, oS, EMO.length, NS, EMO.length) : new Float32Array(NS * EMO.length);
   B.AN = d.AN ? grid(d.AN, 30000, NEEDS.length, oW, NEEDS.length, NW) : new Float32Array(NEEDS.length * NW);
+  B.WQ = new Float32Array(NSI * NQ); if (d.WQ) { const o = dec(d.WQ, 1000, NSI * (oW + 1)); for (let q = 0; q < NSI; q++) { for (let i = 0; i < Math.min(oW, NW); i++) B.WQ[q * NQ + i] = o[q * (oW + 1) + i]; B.WQ[q * NQ + NW] = o[q * (oW + 1) + oW]; } }
+  B.WV = Float32Array.from(d.WV || new Array(NSI).fill(0)); B.WG = d.WG || [1, 1, 1];
   B.bg = d.bg.map((w, i) => w.length < FEAT.length ? [...w, ...INNATE_BG[i].slice(w.length)] : w); while (B.bg.length < ACTS.length) B.bg.push(INNATE_BG[B.bg.length].slice());   // anciennes mémoires : l'envie de jouer arrive avec ses penchants de naissance
   B.pl = d.pl || newPlay(B.seed); B.pl.hold = -1; B.pl.net = B.pl.net || newPlayNet();   // une mémoire d'avant le réseau du jeu : ses gestes repartent de zéro, ce qu'elle sait des jouets reste
   { const f = newPlay(B.seed); B.pl.scr = B.pl.scr || f.scr; B.pl.perm = B.pl.perm ?? f.perm; B.pl.bel = B.pl.bel || f.bel; B.pl.st = { ...f.st, ...B.pl.st }; $('#bScr').setAttribute('aria-pressed', B.pl.scr.on); B.pl.vit = B.pl.vit || f.vit; B.pl.want = B.pl.want || f.want; $('#bVit').setAttribute('aria-pressed', B.pl.vit.on); }
   B.wc = d.wc || {}; B.sw = d.sw || {}; memDirty = true; B.st = { mergedS: 0, mergedO: 0, recycled: 0, faded: 0, ...B.st };
-  if (d.fv !== 3) for (let p = 0; p < oS; p++) if (B.useS[p] && B.EX[p]) B.PF.set(feat(B.EX[p]), p * NF);   // vision v2 : ses prototypes sont recalculés depuis l'exemple gardé pour chaque forme
+  if (d.fv !== 4) visionRebirth();   // vision faite main d'avant : remplacée par des filtres appris en revoyant ses formes
   B.seenS = pad(d.seenS || new Array(oS).fill(B.ticks), NS, 0); B.seenO = d.seenO || B.objs.map(() => B.ticks); B.seenW = d.seenW || B.vocab.map(() => B.ticks); B.lastCons = d.lastCons ?? B.ticks;   // anciennes mémoires : tout compte comme vu aujourd'hui, rien ne décline dès la première nuit
   assocDirty = dreamDirty = true;
   $('#log').innerHTML = ''; for (const m of B.chat) { const el = document.createElement('div'); el.className = 'msg ' + m.who; el.textContent = m.txt; $('#log').appendChild(el); }
@@ -1909,7 +2054,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__journey = () => ({ B, save, face: () => ({ faceE, faceT, faceSeenT }), setMPASS: v => { MPASS = v; }, motorStatesX: g => motorStates(g), setMGT: v => { MGT = v; }, motorReplay, setMGS: v => { MGS = v; }, motorTrace, oneHot, normEx, motorLearn, wordForNeed, drawNow: () => { act = "dessiner"; actF = feats(); actT = B.ticks; startStroke(); }, herStrokes: () => strokes.filter(s => s.who === "elle").length, imag: () => imagine, KEYSx: KEYS, wordForToi, hugNow: () => $("#bHug").click(), emo: k => $(`#emo [data-e="${k}"]`).click(), serial: () => serialize(), grow, NRnow: () => NR, lmPredict, resStep, lmLearn, norm, KI, K, zeroR: () => { r = new Float32Array(NR); }, plan: () => pplan, playNow: () => { act = "jouer"; actF = feats(); actT = B.ticks; startPlay(); }, setAct: a => { act = a; }, consolidate, catSim, seeObject, sleep: () => sleep(), describe, objSim, wordForObj, objFor, finalizeGroup, wordFor, shapeFor, geom, feat, seeShape, wordForActs, fastForward, needs: needs(), act, asleep, gw, typing, echo, userKey, sendUser: t => { inp.value = t; sendUser(); }, feed: () => $('#bFeed').click(), tick, mirrorLevel });
+window.__journey = () => ({ B, save, face: () => ({ faceE, faceT, faceSeenT, faceRead }), faceReset: () => { faceRead = null; }, setMPASS: v => { MPASS = v; }, motorStatesX: g => motorStates(g), setMGT: v => { MGT = v; }, motorReplay, setMGS: v => { MGS = v; }, motorTrace, oneHot, normEx, motorLearn, wordForNeed, intentProbs, intentState, pendingI: () => pendingI, drawNow: () => { act = "dessiner"; actF = feats(); actT = B.ticks; startStroke(); }, herStrokes: () => strokes.filter(s => s.who === "elle").length, imag: () => imagine, KEYSx: KEYS, wordForToi, hugNow: () => $("#bHug").click(), emo: k => $(`#emo [data-e="${k}"]`).click(), serial: () => serialize(), grow, NRnow: () => NR, lmPredict, resStep, lmLearn, norm, KI, K, zeroR: () => { r = new Float32Array(NR); }, plan: () => pplan, tselZ, playNow: () => { act = "jouer"; actF = feats(); actT = B.ticks; startPlay(); }, setAct: a => { act = a; }, consolidate, catSim, seeObject, sleep: () => sleep(), describe, objSim, wordForObj, objFor, finalizeGroup, wordFor, shapeFor, geom, feat, seeShape, retina, v1Code, faceStrokes, wordForActs, fastForward, needs: needs(), act, asleep, gw, typing, echo, userKey, sendUser: t => { inp.value = t; sendUser(); }, feed: () => $('#bFeed').click(), tick, mirrorLevel });
 }
 </script>
 </body></html>
