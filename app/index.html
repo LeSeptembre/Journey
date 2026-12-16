@@ -228,11 +228,11 @@ function born(seed) {
     AT: new Float32Array(NW),                           // toi, comme quelqu'un : les mots qui vont avec ta présence auprès d'elle
     AN: new Float32Array(NEEDS.length * NW),            // pour chaque besoin, les mots entendus juste avant qu'il soit soulagé
     st: { heard: 0, said: 0, hits: 0, lmN: 0, accE: 0, chE: 0, agE: .5, spE: 0, spBase: 0, confC: .5, confW: .5, ign: 0, body: 0, rewards: 0, forgot: 0, imit: 0, mergedS: 0, mergedO: 0, recycled: 0, faded: 0 },
-    pl: newPlay(seed),                                  // zone de jeu : jouets, son corps, ce qu'elle sait d'eux
+    pl: Object.assign(newPlay(seed), { net: newPlayNet() }),                                  // zone de jeu : jouets, son corps, ce qu'elle sait d'eux
     eps: [], journal: [], chat: [], dream: ''
   };
   note('Naissance');
-  buildRes(); buildMotor();
+  buildRes(); buildMotor(); buildPlayNet();
   if (typeof resetTransient === 'function' && started) resetTransient();
 }
 let RW, RI, RIw, RIi, Rb, RL, r = new Float32Array(NR);
@@ -1224,17 +1224,12 @@ function physStep(dt) {
     if (TOYS[i].sh === 'c' && o.gr) o.ang += o.vx / TOYS[i].r * dt;
   });
 }
-function control() {   // cortex moteur et cervelet : la direction voulue, corrigée, puis déformée par son corps
+function control() {   // le déplacement voulu (sorti du réseau du jeu), corrigé par le cervelet, puis déformé par son corps
   const P = B.pl, bd = P.bod;
-  let vd = [0, 0], mine = false;
-  if (!asleep && act === 'jouer' && pplan && pplan.goal) {
-    const dx = pplan.goal[0] - bd.x, dy = pplan.goal[1] - bd.y, d = Math.hypot(dx, dy), sp = Math.min(pplan.spd || 2.2, d * 3);
-    if (d > .01) vd = [dx / d * sp, dy / d * sp]; mine = true;
-  }
-  if (!mine) { P.cmd = asleep || act !== 'jouer' ? [(.35 - bd.x) * .4, (WH - .7 - bd.y) * .4] : [0, 0]; P.vd = null; P.kb = asleep || act !== 'jouer' ? 4 : 30; return; }   // au repos, il flotte vers son coin ; en jouant, elle s'arrête net pour regarder
+  if (asleep || act !== 'jouer' || !pplan || !P.vd) { P.cmd = asleep || act !== 'jouer' ? [(.35 - bd.x) * .4, (WH - .7 - bd.y) * .4] : [0, 0]; P.kb = asleep || act !== 'jouer' ? 4 : 8; if (!pplan) P.vd = null; return; }   // au repos, il flotte vers son coin
   P.kb = 8;
-  const c = rotV(vd, P.cr), u = rotV([c[0] * P.cg, c[1] * P.cg], P.th0), sp = Math.hypot(...vd), nz = (1 - P.prec) * .35 * sp;
-  P.cmd = [u[0] * P.g0 + gn() * nz, u[1] * P.g0 + gn() * nz]; P.vd = vd;
+  const vd = P.vd, c = rotV(vd, P.cr), u = rotV([c[0] * P.cg, c[1] * P.cg], P.th0), sp = Math.hypot(...vd), nz = (1 - P.prec) * .35 * sp;
+  P.cmd = [u[0] * P.g0 + gn() * nz, u[1] * P.g0 + gn() * nz];
   regs.MO = Math.max(regs.MO, .5);
 }
 function learnBody(x0, y0) {   // le cervelet compare le mouvement voulu et le mouvement obtenu
@@ -1247,6 +1242,7 @@ function learnBody(x0, y0) {   // le cervelet compare le mouvement voulu et le m
   regs.CB = Math.max(regs.CB, clamp(Math.abs(eA) * 2));
   if (P.n > 300 && P.eA < .14) once('corps', 'Dirige son corps sans se tromper de direction');
 }
+let toyWatch = [];
 function playTick() {
   const P = B.pl, bd = P.bod; if (!P.cmd) P.cmd = [0, 0];
   for (const o of P.toys) { o.px = o.x; o.py = o.y; } bd.px = bd.x; bd.py = bd.y;
@@ -1254,12 +1250,17 @@ function playTick() {
   const dt = .1 / PSUB; for (let k = 0; k < PSUB; k++) physStep(dt);
   learnBody(bd.px, bd.py); seeToys();
   for (const ev of impacts) if (!asleep && !P.bel[ev.i].hid) learnToy(ev.i, 'rebond', ev.vout / ev.vin);
-  if (pplan && pplan.watch !== undefined) {   // après le coup : garde-t-il son élan ?
-    const o = P.toys[pplan.i], v = Math.abs(o.vx), pl = pplan; pl.dist = Math.max(pl.dist || 0, Math.abs(o.x - pl.x0));
-    if (v > (pl.vmax || 0)) pl.vmax = v;
-    if (pl.vmax > .3 && pl.t5 === undefined) pl.t5 = B.ticks + 6;
-    if (pl.t5 === B.ticks && !((o.hit ?? -1e9) > pl.t5 - 6) && !P.bel[pl.i].hid) pl.vlater = v;   // s'il a heurté quelque chose, ça ne dit rien de lui
-  }
+  // un jouet qu'elle vient de cogner : garde-t-il son élan ?
+  P.toys.forEach((o, j) => {
+    if (touchNow[j] && P.hold !== j && !toyWatch[j] && !asleep) toyWatch[j] = { t: B.ticks, x0: o.x, vmax: 0 };
+    const w = toyWatch[j]; if (!w) return;
+    const v = Math.abs(o.vx); if (v > w.vmax) w.vmax = v;
+    if (w.vmax > .3 && w.t5 === undefined) w.t5 = B.ticks + 6;
+    if (w.t5 === B.ticks && !((o.hit ?? -1e9) > w.t5 - 6) && !P.bel[j].hid) learnToy(j, 'pousse', clamp(v / w.vmax));
+    if (Math.abs(o.x - w.x0) > .3) once('pousse' + j, `A fait bouger ${TOYS[j].nom} pour la première fois`);
+    if (B.ticks - w.t > 30) toyWatch[j] = null;
+  });
+  if (pplan && !asleep) playReward();
 }
 function learnToy(i, kind, obs) {   // ce qu'elle attend d'un jouet, et la surprise quand il fait autre chose
   const k = B.pl.know[i], key = kind === 'rebond' ? 'bou' : 'mob', err = obs - k[key];
@@ -1268,7 +1269,7 @@ function learnToy(i, kind, obs) {   // ce qu'elle attend d'un jouet, et la surpr
   const T = TOYS[i];
   cands.push({ src: 2, label: kind === 'rebond' ? `${T.nom} rebondit ${err > 0 ? 'plus' : 'moins'} que prévu` : `${T.nom} ${err > 0 ? 'roule plus' : 's’arrête plus vite'} que prévu`, s: .4 + .5 * a });
   visNov = Math.max(visNov, a); B.H.da = clamp(B.H.da + .4 * a, -1, 1); regs.V = 1;
-  if (pplan && pplan.i === i) pplan.rw += .5 * a;
+  if (pplan && pplan.i === i) { pplan.rw += .5 * a; pplan.r += .5 * a; }
   if (a > .5) { episode('jeu', '', .1 + .2 * a); B.eps[B.eps.length - 1].toy = T.nom; once('surp' + i, `A été surprise par ${T.nom}`); }
 }
 function toyStrokes(i) {   // ce que son cortex visuel voit d'un jouet : son contour, en coordonnées du cadre
@@ -1294,74 +1295,98 @@ function toyFor(im) {   // un mot évoque une forme ou un objet : est-ce un des 
   if (!im || !B.pl.cat) return -1;
   return B.pl.cat.findIndex(c => c && (im.kind === 'obj' ? c.o === im.o : c.p === im.p));
 }
+/* ---------- cortex moteur du jeu : un réseau sort le déplacement voulu et « serrer / relâcher » ----------
+   entrées : où est le jouet qui l'intéresse (là où elle le croit), à quel point elle y croit, s'il bouge, s'il la touche,
+   si elle le tient, sa propre vitesse, la vitre ; une couche cachée de 40 neurones mélange tout ça.
+   apprentissage par renforcement : la dopamine (s'approcher de ce qu'elle veut, le toucher, le soulever, être surprise)
+   renforce les petites variations de geste qui l'ont précédée (perturbation de nœuds, Fiete et Seung 2006) ;
+   un critique apprend à prédire cette récompense, et c'est l'écart qui sert de signal (différence temporelle). */
+const PIN = 15, PHN = 40, NPF = PIN + PHN;
+let PRJ = null;
+function buildPlayNet() { const g = mulberry((B.seed ^ 0x51ed270b) >>> 0), gauss = () => Math.sqrt(-2 * Math.log(g() || 1e-9)) * Math.cos(6.283 * g()); PRJ = new Float32Array(PHN * PIN); for (let i = 0; i < PRJ.length; i++) PRJ[i] = gauss() * .9; }
+function newPlayNet() { const Wa = new Array(3 * NPF).fill(0); Wa[2 * NPF] = -2.5; return { Wa, Wc: new Array(NPF).fill(0), skill: 0, n: 0 }; }   // aucun geste appris ; instinct : ne presque jamais serrer
+function playIn(i) {
+  const P = B.pl, bd = P.bod, o = view(i), t = P.toys[i], b = P.bel[i], seen = !b.hid, dx = (o.x - bd.x) / 2, dy = (o.y - bd.y) / 2;
+  const base = [1, dx, dy, Math.hypot(dx, dy), seen ? 1 : b.conf, P.hold === i ? 1 : 0, touchNow[i] ? 1 : 0, seen ? t.vx / 3 : 0, seen ? t.vy / 3 : 0, bd.vx / 3, bd.vy / 3, (WH - o.y) / WH, (WH - bd.y) / WH, touchGlass ? 1 : 0, inCase(i) ? 1 : 0];
+  const x = new Float32Array(NPF); x.set(base);
+  for (let h = 0; h < PHN; h++) { let v = 0; for (let k = 0; k < PIN; k++) v += PRJ[h * PIN + k] * base[k]; x[PIN + h] = Math.tanh(v); }
+  return x;
+}
+const pdot = (W, o, x) => { let v = 0; for (let k = 0; k < NPF; k++) v += W[o + k] * x[k]; return v; };
+function playLearn(delta) {   // dopamine : renforcer ce qui a précédé une bonne surprise, affaiblir le reste
+  const N = B.pl.net, pl = pplan; delta = clamp(delta, -1, 1);
+  let n2 = 1; for (let k = 0; k < NPF; k++) n2 += pl.x[k] * pl.x[k];   // pas normalisé par l'activité d'entrée : stable quelle que soit la taille du réseau
+  for (let k = 0; k < NPF; k++) N.Wc[k] += .1 * delta * pl.ec[k] / n2;
+  for (let k = 0; k < 3 * NPF; k++) N.Wa[k] = clamp(N.Wa[k] + .08 * delta * pl.e[k] / n2, -20, 20);
+  regs.BG = Math.max(regs.BG || 0, Math.abs(delta)); B.H.da = clamp(B.H.da + .1 * delta, -1, 1);
+}
 function startPlay() {   // préfrontal : choisir un jouet, plutôt celui qu'elle ne comprend pas encore
   const P = B.pl, t = B.ticks, im = imagine && t - imagine.t < 150 ? toyFor(imagine) : -1;
   const sc = P.know.map((k, i) => { const c = P.bel[i].hid ? P.bel[i].conf : 1; if (c < .15) return -1e9; return k.pe * 1.5 + .5 / (1 + k.touch * .15) + (i === im ? 2.5 : 0) + (i === P.lastUserToy && t - userPlayT < 300 ? 1 : 0) + (P.bel[i].hid ? .6 : 0) + Math.log(c); });
   if (sc.every(v => v < -1e8)) { pplan = null; return; }   // elle ne croit plus à aucun jouet
   const ex = sc.map(v => Math.exp(v / .35)), z = ex.reduce((a, b) => a + b, 0); let u = Math.random() * z, i = 0; while (i < ex.length - 1 && (u -= ex[i]) > 0) i++;
-  pplan = { i, ph: 'approche', dir: Math.random() < .5 ? -1 : 1, t: t, rw: 0, touched: false, search: P.bel[i].hid, locked: inCase(i) };
+  pplan = { i, t0: t, rw: 0, r: 0, touched: false, search: P.bel[i].hid, locked: inCase(i), x: null, V: 0, e: new Float32Array(3 * NPF), ec: new Float32Array(NPF), nz: [0, 0, 0], glassT: 0 };
   if (pplan.search) { cands.push({ src: 5, label: `chercher ${TOYS[i].nom} derrière l’écran`, s: .7 }); once('cherche-cache', `A cherché ${TOYS[i].nom} derrière l’écran`); }
   cands.push({ src: 5, label: i === im ? `« ${imagine.w} » : elle va vers ${TOYS[i].nom}` : `l’envie de jouer avec ${TOYS[i].nom}`, s: i === im ? .8 : .45 }); regs.PF = .6;
   if (i === im) once('cherche', `Est allée vers ${TOYS[i].nom} quand tu as dit « ${imagine.w} »`);
 }
-function stopPlay() { if (B.pl.hold >= 0) { B.pl.hold = -1; } pplan = null; }
-function planTick() {
-  if (!pplan) return;
-  const P = B.pl, pl = pplan, o = view(pl.i), T = TOYS[pl.i], bd = P.bod, ext = T.sh === 'c' ? T.r : T.w / 2, eyv = T.sh === 'c' ? T.r : T.h / 2, dur = B.ticks - pl.t;
-  const gy = y => Math.min(y, WH - BODY_R - .01);
-  if (pl.locked) {   // le jouet est derrière la vitre : elle va contre le verre, essaie, puis abandonne
-    const V = P.vit; pl.goal = [V.x0 - BODY_R - .02, clamp(o.y, V.y0 + .1, V.y1 - .1)]; pl.spd = 2;
-    if (touchGlass && !pl.glass) { pl.glass = B.ticks; P.want[pl.i] = B.ticks; P.st.glass = (P.st.glass || 0) + 1; cands.push({ src: 3, label: `elle veut ${T.nom}, mais la vitre l’arrête`, s: .75 }); B.H.rheo = clamp(B.H.rheo + .04); once('vitrine', `A essayé d’attraper ${T.nom} dans la vitrine`); }
-    if ((pl.glass && B.ticks - pl.glass > 30) || dur > 90) { pl.rw -= .1; return endPlay(); }
-    return;
-  }
-  if (P.bel[pl.i].hid && P.bel[pl.i].conf < .15 && pl.ph !== 'regarder') {   // le souvenir s'est éteint en chemin
+function playPolicy() {   // à chaque pensée : apprendre du pas précédent, puis décider du geste
+  if (!pplan || asleep) return;
+  const P = B.pl, N = P.net, pl = pplan, i = pl.i, T = TOYS[i], x = playIn(i), V = pdot(N.Wc, 0, x), dur = B.ticks - pl.t0;
+  if (pl.x) playLearn(pl.r + .9 * V - pl.V);
+  pl.r = 0;
+  if (P.bel[i].hid && P.bel[i].conf < .15) {   // le souvenir s'est éteint : l'intention aussi
     P.st.forgot++; cands.push({ src: 5, label: `elle oublie ${T.nom}`, s: .4 });
     if (P.perm < .2) once('oubli', `A oublié ${T.nom} dès qu’il a disparu derrière l’écran`);
     return endPlay();
   }
-  if (pl.ph === 'approche' || pl.ph === 'descendre') {   // passer par-dessus les autres jouets, puis se poser à côté de celui-là
-    if (o.x - ext < .6) pl.dir = 1; else if (o.x + ext > WW - .6) pl.dir = -1;   // un jouet contre un mur se pousse vers le milieu
-    const behind = pl.dir > 0 ? o.x - ext : WW - o.x - ext, roomy = behind > 2 * BODY_R + .1;   // pas la place derrière : elle le frappe par le haut, de biais
-    const gx = roomy ? clamp(o.x - pl.dir * (ext + BODY_R + .25), BODY_R, WW - BODY_R) : o.x - pl.dir * ext * .5, top = Math.min(1.9, o.y - .9);
-    const gyy = roomy ? gy(o.y) : o.y - eyv - BODY_R - .2; pl.roomy = roomy;
-    if (pl.ph === 'approche') { pl.goal = [gx, top]; if (Math.abs(bd.x - gx) < .15) { pl.ph = 'descendre'; } }
-    else { pl.goal = [gx, gyy]; if (Math.hypot(bd.x - gx, bd.y - gyy) < .2) { pl.ph = 'frapper'; pl.t = B.ticks; } }
-    pl.spd = 2.2;
-    if (dur > 110) return endPlay();
-  } else if (pl.ph === 'frapper') {   // aller vers lui
-    pl.goal = pl.roomy ? [o.x + pl.dir * 1.2, gy(o.y)] : [o.x + pl.dir * .25, o.y + eyv]; pl.spd = 2.6;
-    if (touchNow[pl.i]) onToyContact(); else if (dur > 25) { if (P.bel[pl.i].hid) P.bel[pl.i].conf *= .3; return endPlay(); }   // pas là où elle croyait : elle y croit moins
-  } else if (pl.ph === 'pousser') {
-    pl.goal = null; pl.ph = 'regarder'; pl.t = B.ticks;   // un coup, puis elle s'arrête pour voir
-  } else if (pl.ph === 'porter') {   // le soulever et l'emmener
-    pl.goal = [pl.gx, .9]; pl.spd = 1.8;
-    if (dur > 30 || Math.hypot(bd.x - pl.gx, bd.y - .9) < .12) { P.hold = -1; P.st.drops++; pl.ph = 'regarder'; pl.t = B.ticks; pl.dropped = true; once('lache', 'A lâché un jouet et l’a regardé tomber'); cands.push({ src: 3, label: `elle lâche ${T.nom}`, s: .5 }); }
-  } else if (pl.ph === 'regarder') {   // regarder ce que ça fait
-    pl.goal = null;
-    if (dur > 22) {
-      if (pl.watch !== undefined && pl.vlater !== undefined) learnToy(pl.i, 'pousse', clamp(pl.vlater / pl.vmax));
-      if (pl.watch !== undefined && (pl.dist || 0) > .3) once('pousse' + pl.i, `A fait bouger ${T.nom} pour la première fois`);
-      if (pl.dropped) { P.grip = Math.min(.45, P.grip + .06 * (1 - P.grip)); pl.rw += .3; }
-      return endPlay();
+  if (dur > 120 || pl.glassT > 40) return endPlay();
+  const sig = .25 + .65 * (1 - N.skill);   // exploration : grande au début, plus fine quand elle réussit
+  pl.nz = pl.nz.map(n => .7 * n + .7 * gn());   // une variation lente, comme un geste qui hésite
+  const mu = [pdot(N.Wa, 0, x), pdot(N.Wa, NPF, x), pdot(N.Wa, 2 * NPF, x)];
+  const a = [clamp(mu[0] + sig * 1.5 * pl.nz[0], -2.6, 2.6), clamp(mu[1] + sig * 1.5 * pl.nz[1], -2.6, 2.6), mu[2] + 1.2 * pl.nz[2]], xi = [a[0] - mu[0], a[1] - mu[1], a[2] - mu[2]];
+  for (let o = 0; o < 3; o++) for (let k = 0; k < NPF; k++) pl.e[o * NPF + k] = .72 * pl.e[o * NPF + k] + xi[o] * x[k] / (1 + o * .5);
+  for (let k = 0; k < NPF; k++) pl.ec[k] = .72 * pl.ec[k] + x[k];
+  if (!pl.xf) pl.xf = x;
+  pl.x = x; pl.V = V; P.vd = [a[0], a[1]]; pl.a = a;
+  // serrer / relâcher : c'est la troisième sortie du réseau
+  const close = P.hold >= 0 ? a[2] > -.5 : a[2] > .5;   // un peu d'inertie dans la main : serrer et relâcher ne papillonnent pas
+  if (close && P.hold < 0) {
+    const j = touchNow[i] ? i : touchNow.findIndex(Boolean);
+    if (j >= 0 && !inCase(j)) {
+      const o = P.toys[j]; P.hold = j; P.hox = o.x - P.bod.x; P.hoy = o.y - P.bod.y; P.st.grips++; pl.hy = o.y; pl.grips = (pl.grips || 0) + 1; if (pl.grips === 1) { pl.r += .2; pl.rw += .2; } else pl.r -= .05;   // la première prise surprend ; resserrer sans cesse fatigue
+      once('grip', `A attrapé ${TOYS[j].nom} pour la première fois`); cands.push({ src: 3, label: `elle attrape ${TOYS[j].nom}`, s: .6 });
     }
+  } else if (!close && P.hold >= 0) {
+    const j = P.hold; P.hold = -1; P.st.drops++; if (WH - P.toys[j].y > .5) once('lache', 'A lâché un jouet et l’a regardé tomber');
+    cands.push({ src: 3, label: `elle lâche ${TOYS[j].nom}`, s: .5 });
   }
 }
-function onToyContact() {
-  const P = B.pl, pl = pplan, o = P.toys[pl.i], bd = P.bod, T = TOYS[pl.i];
-  if (pl.ph !== 'frapper') return; pl.touched = true;
-  if (pl.search) { P.st.found++; P.perm = clamp(P.perm + .04 * (1 - P.perm)); pl.rw += .4; cands.push({ src: 3, label: `elle retrouve ${T.nom}`, s: .8 }); once('retrouve', `A retrouvé ${T.nom} derrière l’écran`); } P.know[pl.i].touch++; P.st.touch++; perceiveToy(pl.i);
-  cands.push({ src: 3, label: `son corps touche ${T.nom}`, s: .45 }); pl.rw += .15; pl.t = B.ticks;
-  if (Math.random() < P.grip && T.m < 2) {   // serrer : au début presque jamais, puis de plus en plus si ça donne quelque chose
-    P.hold = pl.i; P.hox = o.x - bd.x; P.hoy = o.y - bd.y; P.st.grips++; pl.ph = 'porter'; pl.gx = clamp(o.x + (Math.random() - .5) * 1.6, .4, WW - .4);
-    once('grip', `A attrapé ${T.nom} pour la première fois`); cands.push({ src: 3, label: `elle attrape ${T.nom}`, s: .6 }); pl.rw += .2;
-  } else { pl.ph = 'pousser'; pl.s = Math.hypot(bd.vx, bd.vy); pl.x0 = o.x; pl.dist = 0; pl.watch = true; }
+function playReward() {   // ce qui fait plaisir à son cerveau pendant le jeu (des instincts, pas des gestes)
+  const P = B.pl, pl = pplan, i = pl.i, T = TOYS[i], bd = P.bod, o = view(i), d = Math.hypot(o.x - bd.x, o.y - bd.y);
+  let r = 0;
+  if (pl.dPrev !== undefined) r += .5 * (pl.dPrev - d); pl.dPrev = d;   // se rapprocher de ce qu'elle veut
+  if (touchNow[i] && P.hold !== i) {
+    if (!pl.touched) {   // toucher ce qu'elle voulait
+      pl.touched = true; r += .3; P.know[i].touch++; P.st.touch++; perceiveToy(i); cands.push({ src: 3, label: `son corps touche ${T.nom}`, s: .45 });
+      if (pl.search) { P.st.found++; P.perm = clamp(P.perm + .04 * (1 - P.perm)); r += .4; cands.push({ src: 3, label: `elle retrouve ${T.nom}`, s: .8 }); once('retrouve', `A retrouvé ${T.nom} derrière l’écran`); }
+    } else r += .01;
+  }
+  if (P.hold >= 0) { const t = P.toys[P.hold]; if (pl.hy !== undefined) r += .8 * Math.max(0, pl.hy - t.y); pl.hy = t.y; }   // soulever : une sensation nouvelle
+  if (touchGlass && pl.locked) {   // la vitre l'arrête
+    pl.glassT++; r -= .03;
+    if (pl.glassT === 1) { P.want[i] = B.ticks; P.st.glass = (P.st.glass || 0) + 1; cands.push({ src: 3, label: `elle veut ${T.nom}, mais la vitre l’arrête`, s: .75 }); B.H.rheo = clamp(B.H.rheo + .04); once('vitrine', `A essayé d’attraper ${T.nom} dans la vitrine`); }
+  }
+  if (pl.a) r -= .003 * (pl.a[0] ** 2 + pl.a[1] ** 2);   // l'effort
+  pl.r += r; pl.rw += r;
 }
-function endPlay() {
-  const pl = pplan; pplan = null; B.pl.hold = -1; if (!pl) return;
-  B.pl.st.bouts++;
-  reward(clamp(pl.rw - (pl.touched ? 0 : .1), -.2, 1), 'jouer', actF);
-  lastSaid = { t: B.ticks, act: 'jouer', f: actF, keys: [], need: needs() };
+function stopPlay() { if (pplan) endPlay(true); B.pl.hold = -1; pplan = null; }
+function endPlay(interrupted) {
+  const pl = pplan; if (!pl) return;
+  if (pl.x) playLearn(pl.r - pl.V);   // la fin de la partie : plus rien à attendre
+  pplan = null; B.pl.hold = -1; B.pl.vd = null;
+  const N = B.pl.net; N.n++; N.skill = N.skill * .95 + .05 * (pl.touched ? 1 : 0); B.pl.st.bouts++;
+  if (!interrupted) { reward(clamp(pl.rw / 2, -.2, 1), 'jouer', actF); lastSaid = { t: B.ticks, act: 'jouer', f: actF, keys: [], need: needs() }; }
 }
 /* toi dans la zone de jeu : attraper, déplacer, lancer */
 const play = $('#play'), plx = play.getContext('2d');
@@ -1398,7 +1423,6 @@ function releaseToy() {
   if (!uHeld) return;
   const h = uHeld.hist, o = B.pl.toys[uHeld.i], a = h[0], b = h[h.length - 1], dt = Math.max(16, b[2] - a[2]) / 1000;
   o.vx = clamp((b[0] - a[0]) / dt, -12, 12); o.vy = clamp((b[1] - a[1]) / dt, -12, 12);
-  if (uHeld.y0 - o.y > .6 && !asleep) B.pl.grip = Math.min(.45, B.pl.grip + .02 * (1 - B.pl.grip));   // elle t'a vu soulever un jouet : l'idée de serrer progresse un peu (système miroir)
   if (uHeld.fromCase && !inCase(uHeld.i)) {   // tu as sorti un jouet de la vitrine : pour elle, tu le lui donnes
     const i = uHeld.i, T = TOYS[i], P = B.pl, d = Math.hypot(o.x - P.bod.x, o.y - P.bod.y), wanted = B.ticks - P.want[i] < 600;
     if (!asleep && (d < 1.4 || wanted)) {
@@ -1473,7 +1497,7 @@ function tick() {
   else {
     const dur = B.ticks - actT;
     if ((act === 'écouter' && dur > 25) || (act === 'rêvasser' && dur > 12) || (act === 'parler' && !typing) || (act === 'dessiner' && !stroke) || (act === 'jouer' && !pplan)) choose();
-    if (act === 'jouer') planTick();
+    if (act === 'jouer') playPolicy();
     if (act === 'parler') typeTick();
     if (act === 'dessiner') strokeTick();
     if (act === 'écouter' && dur === 25) reward(0, 'écouter', actF);
@@ -1630,7 +1654,7 @@ function renderMemory() {
     const P = B.pl, f2 = v => v.toFixed(2), okC = c => c && (c.o ?? c.p) >= 0;
     V.innerHTML = `<p class="hint">Ce qu'elle a appris des jouets en les touchant et en te regardant jouer. « Roule » : part de sa vitesse qu'elle s'attend à voir le jouet garder une demi-seconde après une poussée. « Rebond » : part de la vitesse qu'elle attend après une chute (valeur réelle entre parenthèses). Surprise : son erreur récente.</p>
       <table class="hm"><tr><th>jouet</th><th style="text-align:right">touché</th><th style="text-align:right">roule</th><th style="text-align:right">rebond</th><th style="text-align:right">surprise</th><th>pour elle</th></tr>${TOYS.map((T, i) => { const k = P.know[i], c = okC(P.cat && P.cat[i]) ? P.cat[i] : null, wf = c ? (c.o !== undefined ? wordForO(c.o) : wordFor(c.p)) : null; return `<tr><th>${T.nom}</th><td>${k.touch}</td><td>${f2(k.mob)}</td><td>${f2(k.bou)} <small style="color:var(--mute)">(${f2(T.e)})</small></td><td>${f2(k.pe)}</td><td style="text-align:left">${c ? (c.o !== undefined ? 'objet' : 'forme') + (wf && wf.s > .15 ? ' « ' + escH(wf.w) + ' »' : '') : '·'}</td></tr>`; }).join('')}</table>
-      <table class="hm"><tr><th>geste</th><th style="text-align:right"></th></tr><tr><th>attraper (probabilité au contact)</th><td>${pct(P.grip)}</td></tr><tr><th>biais de naissance du corps</th><td>${Math.round(P.th0 * 57.3)}°, vitesse ×${f2(P.g0)}</td></tr><tr><th>correction apprise par le cervelet</th><td>${Math.round(P.cr * 57.3)}°, ×${f2(P.cg)}</td></tr><tr><th>contacts, prises, lâchers, parties</th><td>${P.st.touch}, ${P.st.grips}, ${P.st.drops}, ${P.st.bouts}</td></tr></table>
+      <table class="hm"><tr><th>geste</th><th style="text-align:right"></th></tr><tr><th>réseau du jeu : parties, touche ce qu'elle vise</th><td>${P.net.n}, ${pct(P.net.skill)}</td></tr><tr><th>exploration du geste</th><td>${(.25 + .65 * (1 - P.net.skill)).toFixed(2)}</td></tr><tr><th>biais de naissance du corps</th><td>${Math.round(P.th0 * 57.3)}°, vitesse ×${f2(P.g0)}</td></tr><tr><th>correction apprise par le cervelet</th><td>${Math.round(P.cr * 57.3)}°, ×${f2(P.cg)}</td></tr><tr><th>contacts, prises, lâchers, parties</th><td>${P.st.touch}, ${P.st.grips}, ${P.st.drops}, ${P.st.bouts}</td></tr></table>
       <table class="hm"><tr><th>permanence de l'objet</th><th style="text-align:right"></th></tr><tr><th>un jouet caché existe encore pour elle pendant (demi-vie)</th><td>${permHL() < 10 ? permHL().toFixed(1) : Math.round(permHL())} s</td></tr><tr><th>disparitions, réapparitions</th><td>${P.st.hid}, ${P.st.back}</td></tr><tr><th>recherches réussies, oublis en chemin</th><td>${P.st.found}, ${P.st.forgot}</td></tr><tr><th>surprises : pas là où il avait disparu</th><td>${P.st.misplaced}</td></tr></table>
       <table class="hm"><tr><th>vitrine</th><th style="text-align:right"></th></tr><tr><th>essais contre la vitre</th><td>${P.st.glass || 0}</td></tr><tr><th>jouets que tu lui as donnés</th><td>${P.st.given || 0}</td></tr></table>`;
   } else if (memTab === 'habitudes') {
@@ -1671,7 +1695,7 @@ function restore(d) {
   if (!d.DW) motorReplay(Math.min(120, 3 * B.useS.filter(u => u).length));   // une mémoire d'avant le réseau moteur : il apprend d'abord en rejouant les formes qu'elle connaît
   B.AN = d.AN ? grid(d.AN, 30000, NEEDS.length, oW, NEEDS.length, NW) : new Float32Array(NEEDS.length * NW);
   B.bg = d.bg.map((w, i) => w.length < FEAT.length ? [...w, ...INNATE_BG[i].slice(w.length)] : w); while (B.bg.length < ACTS.length) B.bg.push(INNATE_BG[B.bg.length].slice());   // anciennes mémoires : l'envie de jouer arrive avec ses penchants de naissance
-  B.pl = d.pl || newPlay(B.seed); B.pl.hold = -1;
+  B.pl = d.pl || newPlay(B.seed); B.pl.hold = -1; B.pl.net = B.pl.net || newPlayNet();   // une mémoire d'avant le réseau du jeu : ses gestes repartent de zéro, ce qu'elle sait des jouets reste
   { const f = newPlay(B.seed); B.pl.scr = B.pl.scr || f.scr; B.pl.perm = B.pl.perm ?? f.perm; B.pl.bel = B.pl.bel || f.bel; B.pl.st = { ...f.st, ...B.pl.st }; $('#bScr').setAttribute('aria-pressed', B.pl.scr.on); B.pl.vit = B.pl.vit || f.vit; B.pl.want = B.pl.want || f.want; $('#bVit').setAttribute('aria-pressed', B.pl.vit.on); }
   B.wc = d.wc || {}; B.sw = d.sw || {}; memDirty = true; B.st = { mergedS: 0, mergedO: 0, recycled: 0, faded: 0, ...B.st };
   if (d.fv !== 3) for (let p = 0; p < oS; p++) if (B.useS[p] && B.EX[p]) B.PF.set(feat(B.EX[p]), p * NF);   // vision v2 : ses prototypes sont recalculés depuis l'exemple gardé pour chaque forme
