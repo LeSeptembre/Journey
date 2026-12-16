@@ -196,12 +196,13 @@ const HORM = [
   ['somno', 'Somnogénine', 'pression de sommeil', '#9a86ff'],
   ['mnemo', 'Mnémotropine', 'taux d’apprentissage', '#2bb894'],
   ['lethase', 'Léthase', 'oubli nocturne', '#8fa3b0'],
-  ['da', 'Dopamine', 'erreur de récompense', '#f0b429']];
+  ['da', 'Dopamine', 'erreur de récompense', '#f0b429'],
+  ['agac', 'Agacine', 'frustration', '#d9480f']];
 const SRC = ['tes mots', 'ses propres mots', 'le dessin', 'son corps', 'un souvenir', 'une intention', 'tes émotions'];
 const EMO = [['joie', 'de la joie', '#f0b429'], ['tendresse', 'de la tendresse', '#ff6fa8'], ['tristesse', 'de la tristesse', '#4f7bd8'], ['colere', 'de la colère', '#e5484d'], ['peur', 'de la peur', '#8e6bd8'], ['surprise', 'de la surprise', '#2bb894']];
 const emoT = new Float32Array(EMO.length);   // l'émotion perçue colore ce qu'elle entend pendant quelques secondes
 const ACTS = ['écouter', 'parler', 'dessiner', 'rêvasser', 'jouer'];
-const INNATE_BG = [[.3, .8, 0, 0, 0, 0, .3, 0, .3, 0, 0, 0, 0, 0, 0], [-1, 0, .7, 0, 0, .3, 0, 0, 0, .4, .9, .3, .3, 0, 0], [-.7, 0, 0, .9, .3, 0, 0, 0, 0, 0, 0, 0, 0, .3, 0], [-.2, 0, 0, 0, 0, 0, 0, .8, 0, 0, 0, 0, 0, 0, 0], [-.8, 0, 0, 0, .3, 0, 0, .7, 0, 0, 0, 0, 0, .4, 1]];
+const INNATE_BG = [[.3, .8, 0, 0, 0, 0, .3, 0, .3, 0, 0, 0, 0, 0, 0, 0], [-1, 0, .7, 0, 0, .3, 0, 0, 0, .4, .9, .3, .3, 0, 0, 0], [-.7, 0, 0, .9, .3, 0, 0, 0, 0, 0, 0, 0, 0, .3, 0, 0], [-.2, 0, 0, 0, 0, 0, 0, .8, 0, 0, 0, 0, 0, 0, 0, 0], [-.8, 0, 0, 0, .3, 0, 0, .7, 0, 0, 0, 0, 0, .4, 1, 0]];   // la frustration (dernière entrée) n'a aucun penchant de naissance : ce qu'elle en fait s'apprend
 const NS = 64, SH = 144, NW = 500, NF = 320, NO = 48;   // ses mémoires : formes, mots, objets (avant : 24, 200, 24)   // NO : objets faits de plusieurs traits   // cortex temporal : formes (indépendantes de la position) et mots
 let NR = 240; const NR0 = 240, GROW = 120, NR_MAX = 960, KIN = 24, NIN = 2 * K + SRC.length + NEEDS.length + EMO.length, NP = 24, VIS = 512, SPD = 7 + SRC.length + 1;
 
@@ -210,7 +211,7 @@ let B;
 function born(seed) {
   B = {
     v: 2, fv: 3, nr: NR0, seed, name: (typeof B !== 'undefined' && B && B.name) || 'Blip', born: Date.now(), ticks: 0, awake: 0, nights: 0,
-    H: { neo: .5, phago: .35, thermo: .2, rheo: .1, acedine: .1, somno: .1, mnemo: .3, lethase: 0, da: 0 },
+    H: { neo: .5, phago: .35, thermo: .2, rheo: .1, acedine: .1, somno: .1, mnemo: .3, lethase: 0, da: 0, agac: 0 },
     Wout: new Float32Array(K * (NR0 + 1)),             // cortex du langage : lecture du réservoir
     MI: new Float32Array(K * K).map(() => Math.random() * .02),   // système miroir : touche vue -> touche faite
     NK: new Float32Array(NEEDS.length * K),            // ce qu'elle a appris à "dire" pour chaque besoin
@@ -390,6 +391,13 @@ function sendUser() {
   social();
   if (asleep && B.H.rheo > .5) wake('réveil (messages)');
 }
+/* ---------- frustration (Agacine) : l'écart entre ce qu'elle voulait et ce qu'elle obtient, quand elle a fait l'effort.
+   Elle monte à chaque échec, retombe avec le temps ou quand ça marche. Ce qu'elle en fait (insister, abandonner, t'appeler) s'apprend. ---------- */
+function frustrate(x, why) {
+  const H = B.H, before = H.agac || 0; H.agac = clamp(before + x * (1 - before));
+  if (H.agac > .45 && before <= .45) { cands.push({ src: 5, label: `ça l’agace : ${why}`, s: .8 }); B.st.frus = (B.st.frus || 0) + 1; once('frus:' + why, `S’est agacée : ${why}`); }
+}
+function soothe(r) { if (r > 0) B.H.agac = clamp((B.H.agac || 0) * (1 - Math.min(.8, r))); }   // une réussite, de l'aide : ça retombe
 /* ---------- les mots et les émotions : un mot entendu avec ton émotion en prend la couleur ; plus tard, l'entendre seul la touche un peu ---------- */
 let emoClicks = [];
 function wordEmo(i, j, k) {   // le mot i, entendu près de ton émotion j
@@ -750,9 +758,9 @@ function arrival() {   // tu reviens après une absence : elle le perçoit ; ce 
    selon son état ; il apprend uniquement de ce qui arrive ensuite (un besoin soulagé, ta réponse, ton émotion).
    Inné : une douzaine de mots lui viennent à l'esprit, les plus familiers et ceux que la situation rappelle (entendus avant un repas, avec toi).
    À apprendre : lequel dire, quand, et à quel point se fier à ces rappels. ---------- */
-const NSI = 9, NQ = NW + 1;
+const NSI = 10, NQ = NW + 1;   // son état : biais, 5 besoins pressants, ton retour, ta présence, lien, frustration
 let pendingI = null, lastBout = null;
-function intentState() { const n = needs(), t = B.ticks; return [1, ...n.map(v => clamp((v - .4) / .5)), clamp(1 - (t - arriveT) / 900), clamp(1 - (t - lastUserT) / 600), B.H.thermo]; }
+function intentState() { const n = needs(), t = B.ticks; return [1, ...n.map(v => clamp((v - .4) / .5)), clamp(1 - (t - arriveT) / 900), clamp(1 - (t - lastUserT) / 600), B.H.thermo, B.H.agac || 0]; }
 function intentFeat(i, S) {   // ce que chaque mot a pour lui : être familier, avoir été entendu avant un soulagement, aller avec toi quand tu reviens
   let an = 0; for (let j = 0; j < NEEDS.length; j++) an += S[1 + j] * lw('n' + j, 'w' + i);
   return [Math.log(1 + ((B.wc || {})[B.vocab[i]] || 0)) / 3, an, S[6] * lw('t', 'w' + i)];
@@ -772,7 +780,7 @@ function intentProbs(S) {
   return { p, PH };
 }
 function intentTop(j) {   // pour le panneau : ce qu'elle voudrait dire dans un état typique
-  const S = [1, 0, 0, 0, 0, 0, j < 0 ? 1 : 0, 1, .5]; if (j >= 0) S[1 + j] = .9;   // besoins vus comme elle les voit : seuls les pressants comptent
+  const S = [1, 0, 0, 0, 0, 0, j < 0 ? 1 : 0, 1, .5, 0]; if (j >= 0) S[1 + j] = .9;   // besoins vus comme elle les voit : seuls les pressants comptent
   const { p } = intentProbs(S), nV = B.vocab.length; let b = nV; for (let i = 0; i < nV; i++) if (p[i] > p[b]) b = i;
   return (b === nV ? 'babiller' : '« ' + escH(B.vocab[b]) + ' »') + ' ' + Math.round(p[b] * 100) + ' %';
 }
@@ -785,6 +793,7 @@ function intendWord() {
   return k < nV ? k : -1;
 }
 function intentOutcome(r) {   // ce qui arrive après qu'elle a parlé, plus fort si c'est tout de suite après
+  soothe(r);
   const P = pendingI; if (!P || !P.said) return; const dt = B.ticks - P.t; if (dt > 600) return;
   P.r = clamp(P.r + r * Math.exp(-dt / 300), -1, 1.5);
 }
@@ -793,6 +802,7 @@ function resolveIntent(force) {   // gradient de politique (REINFORCE) avec un c
   if (!P.said) return;
   const S = P.S, nV = P.p.length - 1; let s2 = 0, V = 0; for (let s = 0; s < NSI; s++) { s2 += S[s] * S[s]; V += B.WV[s] * S[s]; }
   const adv = clamp(P.r - V, -1, 1);
+  if (P.k < nV && P.r <= 0 && Math.max(S[1], S[2], S[3], S[4], S[5]) > .3) frustrate(.12, 'elle a demandé, et rien n’est venu');   // un besoin pressant, un mot dit pour lui, et rien
   for (let s = 0; s < NSI; s++) B.WV[s] += .2 * adv * S[s] / s2;
   const lr = .8 / s2;
   for (let i = 0; i <= nV; i++) { const gi = (i === P.k ? 1 : 0) - P.p[i]; if (Math.abs(gi) < 1e-5) continue; const col = i < nV ? i : NW; for (let s = 0; s < NSI; s++) B.WQ[s * NQ + col] = clamp(B.WQ[s * NQ + col] + lr * adv * gi * S[s], -8, 8); }
@@ -1076,7 +1086,7 @@ function episode(who, txt, base) {
 function feats() {
   const n = needs(), H = B.H, t = B.ticks;
   const ev = evoke && t - evoke.t < 120, im = imagine && t - imagine.t < 120;
-  return [1, clamp(userKeysRecent / 10), clamp(1 - (t - userMsgT) / 100), Math.max(clamp(1 - (t - userDrewT) / 100), im ? .9 : 0), H.neo, H.thermo, H.rheo, H.acedine, n[1], echo || ev ? 1 : 0, Math.max(n[0], n[2], n[3]), H.phago, n[2], n[4], Math.max(clamp(1 - (t - userPlayT) / 100), im && toyFor(imagine) >= 0 ? .9 : 0)];
+  return [1, clamp(userKeysRecent / 10), clamp(1 - (t - userMsgT) / 100), Math.max(clamp(1 - (t - userDrewT) / 100), im ? .9 : 0), H.neo, H.thermo, H.rheo, H.acedine, n[1], echo || ev ? 1 : 0, Math.max(n[0], n[2], n[3]), H.phago, n[2], n[4], Math.max(clamp(1 - (t - userPlayT) / 100), im && toyFor(imagine) >= 0 ? .9 : 0), B.H.agac || 0];
 }
 function choose() {
   const f = feats(), q = B.bg.map(w => w.reduce((s, x, i) => s + x * f[i], 0)), T = .25;
@@ -1096,6 +1106,7 @@ function reward(rw, a, f) {   // erreur de prédiction de la récompense : renfo
   const q = w.reduce((s, x, i) => s + x * f[i], 0), d = rw - q;
   for (let i = 0; i < w.length; i++) w[i] = clamp(w[i] + .08 * d * f[i], -3, 3);
   B.H.da = clamp(B.H.da + d, -1, 1); if (rw > .05) B.st.rewards++;
+  soothe(rw);
 }
 
 /* ---------- cortex moteur : taper (pleurer, imiter, parler) ---------- */
@@ -1312,6 +1323,7 @@ function body(dt) {
   H.mnemo += (clamp(Math.max(regs.AMY, H.rheo * .6, H.da, since < 2 ? .4 : 0)) - H.mnemo) * dt / 1.5;
   H.lethase += ((asleep ? 1 : 0) - H.lethase) * dt / 3;
   H.da *= Math.exp(-dt / 1.2);
+  H.agac = clamp((H.agac || 0) * Math.exp(-dt / 25)); H.rheo = clamp(H.rheo + H.agac * .012 * dt);   // la frustration retombe en une demi-minute ; tant qu'elle dure, elle stresse un peu
   for (let j = 0; j < emoT.length; j++) emoT[j] *= Math.exp(-dt / 12);
   visNov *= Math.exp(-dt / 4); userKeysRecent *= Math.exp(-dt / 1);
   const n1 = needs(); needRelief(n0, n1); prevNeed = n1;
@@ -1586,11 +1598,12 @@ function playPolicy() {   // à chaque pensée : apprendre du pas précédent, p
     if (P.perm < .2) once('oubli', `A oublié ${T.nom} dès qu’il a disparu derrière l’écran`);
     return endPlay();
   }
-  if (dur > 120 || pl.glassT > 40) return endPlay();
-  const sig = .25 + .65 * (1 - N.skill);   // exploration : grande au début, plus fine quand elle réussit
+  const ag = B.H.agac || 0;
+  if (dur > 120 * (1 - .4 * ag) || pl.glassT > 40) return endPlay();   // très agacée, elle lâche l'affaire plus tôt
+  const sig = (.25 + .65 * (1 - N.skill)) * (1 + .8 * ag);   // exploration : grande au début, plus fine quand elle réussit ; agacée, ses gestes deviennent brusques et désordonnés
   pl.nz = pl.nz.map(n => .7 * n + .7 * gn());   // une variation lente, comme un geste qui hésite
   const mu = [pdot(N.Wa, 0, x), pdot(N.Wa, NPF, x), pdot(N.Wa, 2 * NPF, x)];
-  const a = [clamp(mu[0] + sig * 1.5 * pl.nz[0], -2.6, 2.6), clamp(mu[1] + sig * 1.5 * pl.nz[1], -2.6, 2.6), mu[2] + 1.2 * pl.nz[2]], xi = [a[0] - mu[0], a[1] - mu[1], a[2] - mu[2]];
+  const a = [clamp(mu[0] * (1 + .5 * ag) + sig * 1.5 * pl.nz[0], -2.6, 2.6), clamp(mu[1] * (1 + .5 * ag) + sig * 1.5 * pl.nz[1], -2.6, 2.6), mu[2] + 1.2 * pl.nz[2]], xi = [a[0] - mu[0], a[1] - mu[1], a[2] - mu[2]];
   for (let o = 0; o < 3; o++) for (let k = 0; k < NPF; k++) pl.e[o * NPF + k] = .72 * pl.e[o * NPF + k] + xi[o] * x[k] / (1 + o * .5);
   for (let k = 0; k < NPF; k++) pl.ec[k] = .72 * pl.ec[k] + x[k];
   if (!pl.xf) pl.xf = x;
@@ -1620,7 +1633,7 @@ function playReward() {   // ce qui fait plaisir à son cerveau pendant le jeu (
   }
   if (P.hold >= 0) { const t = P.toys[P.hold]; if (pl.hy !== undefined) r += .8 * Math.max(0, pl.hy - t.y); pl.hy = t.y; }   // soulever : une sensation nouvelle
   if (touchGlass && pl.locked) {   // la vitre l'arrête
-    pl.glassT++; r -= .03;
+    pl.glassT++; r -= .03; if (pl.glassT % 10 === 0) frustrate(.08, `elle n’arrive pas à attraper ${T.nom} derrière la vitre`);
     if (pl.glassT === 1) { P.want[i] = B.ticks; P.st.glass = (P.st.glass || 0) + 1; cands.push({ src: 3, label: `elle veut ${T.nom}, mais la vitre l’arrête`, s: .75 }); B.H.rheo = clamp(B.H.rheo + .04); once('vitrine', `A essayé d’attraper ${T.nom} dans la vitrine`); }
   }
   if (pl.a) r -= .003 * (pl.a[0] ** 2 + pl.a[1] ** 2);   // l'effort
@@ -1632,6 +1645,7 @@ function endPlay(interrupted) {
   if (pl.x) playLearn(pl.r - pl.V);   // la fin de la partie : plus rien à attendre
   pplan = null; B.pl.hold = -1; B.pl.vd = null;
   const N = B.pl.net; N.n++; N.skill = N.skill * .95 + .05 * (pl.touched ? 1 : 0); B.pl.st.bouts++;
+  if (!pl.touched && !interrupted && B.ticks - pl.t0 > 60) frustrate(.15, `elle n’arrive pas à atteindre ${TOYS[pl.i].nom}`);
   if (pl.sel) { tselLearn(pl.sel, clamp((pl.rw - (pl.sh || 0)) * 120 / Math.max(40, B.ticks - pl.t0), -3, 5)); lastBout = { sel: pl.sel, t: B.ticks, soc: false }; }   // ce qu'une partie a rapporté, rapporté à sa durée : une partie interrompue n'est pas une mauvaise partie
   if (!interrupted) { reward(clamp(pl.rw / 2, -.2, 1), 'jouer', actF); lastSaid = { t: B.ticks, act: 'jouer', f: actF, keys: [], need: needs() }; }
 }
@@ -1650,7 +1664,7 @@ play.addEventListener('pointerdown', e => {
   if (i < 0) return;
   try { play.setPointerCapture(e.pointerId); } catch {}
   const P = B.pl, o = P.toys[i];
-  if (P.hold === i) { P.hold = -1; if (pplan) pplan.ph = 'regarder'; cands.push({ src: 2, label: `tu lui prends ${TOYS[i].nom}`, s: .7 }); B.H.rheo = clamp(B.H.rheo + .05); }
+  if (P.hold === i) { P.hold = -1; if (pplan) pplan.ph = 'regarder'; cands.push({ src: 2, label: `tu lui prends ${TOYS[i].nom}`, s: .7 }); frustrate(.25, `tu lui as pris ${TOYS[i].nom}`); B.H.rheo = clamp(B.H.rheo + .05); }
   uHeld = { i, ox: o.x - x, oy: o.y - y, hist: [[o.x, o.y, performance.now()]], y0: o.y, fromCase: inCase(i) };
   userPlayT = lastUserT = B.ticks; P.lastUserToy = i; B.H.thermo = clamp(B.H.thermo + .03); visNov = Math.max(visNov, .4);
   cands.push({ src: 2, label: `tu prends ${TOYS[i].nom}`, s: .7 }); perceiveToy(i); social();
@@ -1674,6 +1688,7 @@ function releaseToy() {
     const i = uHeld.i, T = TOYS[i], P = B.pl, d = Math.hypot(o.x - P.bod.x, o.y - P.bod.y), wanted = B.ticks - P.want[i] < 600;
     if (!asleep && (d < 1.4 || wanted)) {
       P.st.given = (P.st.given || 0) + 1; B.H.thermo = clamp(B.H.thermo + .08); B.H.da = clamp(B.H.da + (wanted ? .5 : .25), -1, 1); B.H.rheo = Math.max(0, B.H.rheo - (wanted ? .15 : .05));
+      if (wanted && (B.H.agac || 0) > .3) once('aide-vitrine', `Agacée de ne pas atteindre ${T.nom}, elle l’a reçu de toi`); soothe(wanted ? .8 : .3);
       cands.push({ src: 0, label: wanted ? `tu lui donnes ${T.nom}, qu’elle voulait` : `tu lui donnes ${T.nom}`, s: .9 }); perceiveToy(i); social(); careMoment();
       episode('jeu', '', wanted ? .5 : .3); B.eps[B.eps.length - 1].toy = T.nom; P.lastUserToy = i; userPlayT = B.ticks;
       once(wanted ? 'donne-voulu' : 'donne', wanted ? `A reçu de toi ${T.nom} qu’elle n’arrivait pas à atteindre` : `A reçu ${T.nom} de toi`);
@@ -1857,7 +1872,7 @@ function thumbs(sel, list, empty) {
   }
 }
 /* ---------- visualisation de sa mémoire ---------- */
-const FEAT = ['biais', 'tu tapes', 'ton message', 'ton dessin', 'curiosité', 'lien', 'stress', 'ennui', 'sommeil', 'imitation', 'besoin pressant', 'faim', 'compagnie', 'stimulation', 'ton jeu'];
+const FEAT = ['biais', 'tu tapes', 'ton message', 'ton dessin', 'curiosité', 'lien', 'stress', 'ennui', 'sommeil', 'imitation', 'besoin pressant', 'faim', 'compagnie', 'stimulation', 'ton jeu', 'frustration'];
 const MEMTABS = [['souvenirs', 'Souvenirs'], ['langage', 'Langage'], ['formes', 'Formes'], ['liens', 'Liens'], ['miroir', 'Miroir'], ['besoins', 'Besoins'], ['habitudes', 'Habitudes'], ['jeu', 'Jeu']];
 let memTab = 'souvenirs', memDirty = true, memT = 0, samples = [];
 const escH = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -1998,7 +2013,7 @@ const mirrorLevel = () => { let s = 0; for (let k = 0; k < K; k++) s += B.MI[k *
 const enc = (arr, sc) => { const q = new Int16Array(arr.length); for (let i = 0; i < arr.length; i++) q[i] = Math.max(-32767, Math.min(32767, Math.round(arr[i] * sc))); let s = ''; const u = new Uint8Array(q.buffer); for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
 const dec = (b, sc, n) => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); const q = new Int16Array(u.buffer), f = new Float32Array(n); for (let i = 0; i < n; i++) f[i] = q[i] / sc; return f; };
 function serialize() {
-  return { v: 2, fv: 4, G: graphOut(), V1: { W: enc(B.V1.W, 10000), n: Array.from(B.V1.n), drift: B.V1.drift }, nr: NR, dims: [NS, NO, NW], lmHist: B.lmHist, lmGrowN: B.lmGrowN, seed: B.seed, name: B.name, born: B.born, ticks: B.ticks, awake: B.awake, nights: B.nights, H: B.H, Wout: enc(B.Wout, 2000), MI: enc(B.MI, 30000), NK: enc(B.NK, 30000), P: enc(B.P, 30000), SP: enc(B.SP, 2000), bg: B.bg, wA: B.wA, wE: B.wE, wE2: B.wE2, drawSkill: B.drawSkill, freq: Array.from(B.freq), st: B.st, eps: B.eps.slice(-80).map(e => ({ who: e.who, txt: e.txt.slice(0, 120), tag: +e.tag.toFixed(2), n: e.n.map(x => +x.toFixed(2)), t: e.t, toy: e.toy })), wc: B.wc || {}, sw: B.sw || {}, journal: B.journal, chat: B.chat.slice(-40), dream: B.dream, words: [...userWords].slice(-300), PF: enc(B.PF, 10000), EX: B.EX, useS: Array.from(B.useS), seenS: B.seenS, seenO: B.seenO, seenW: B.seenW, lastCons: B.lastCons, savedAt: Date.now(), vocab: B.vocab, cb: B.cb, dreamShapes: B.dreamShapes, objs: B.objs, WQ: enc(B.WQ, 1000), WV: Array.from(B.WV), WG: B.WG, DW: enc(B.DW, 1000), mot: B.mot, pl: B.pl };
+  return { v: 2, fv: 4, nsi: NSI, G: graphOut(), V1: { W: enc(B.V1.W, 10000), n: Array.from(B.V1.n), drift: B.V1.drift }, nr: NR, dims: [NS, NO, NW], lmHist: B.lmHist, lmGrowN: B.lmGrowN, seed: B.seed, name: B.name, born: B.born, ticks: B.ticks, awake: B.awake, nights: B.nights, H: B.H, Wout: enc(B.Wout, 2000), MI: enc(B.MI, 30000), NK: enc(B.NK, 30000), P: enc(B.P, 30000), SP: enc(B.SP, 2000), bg: B.bg, wA: B.wA, wE: B.wE, wE2: B.wE2, drawSkill: B.drawSkill, freq: Array.from(B.freq), st: B.st, eps: B.eps.slice(-80).map(e => ({ who: e.who, txt: e.txt.slice(0, 120), tag: +e.tag.toFixed(2), n: e.n.map(x => +x.toFixed(2)), t: e.t, toy: e.toy })), wc: B.wc || {}, sw: B.sw || {}, journal: B.journal, chat: B.chat.slice(-40), dream: B.dream, words: [...userWords].slice(-300), PF: enc(B.PF, 10000), EX: B.EX, useS: Array.from(B.useS), seenS: B.seenS, seenO: B.seenO, seenW: B.seenW, lastCons: B.lastCons, savedAt: Date.now(), vocab: B.vocab, cb: B.cb, dreamShapes: B.dreamShapes, objs: B.objs, WQ: enc(B.WQ, 1000), WV: Array.from(B.WV), WG: B.WG, DW: enc(B.DW, 1000), mot: B.mot, pl: B.pl };
 }
 function restore(d) {
   if (!d || d.v !== 2) return;
@@ -2033,8 +2048,9 @@ function restore(d) {
   }
   B.DW = d.DW ? dec(d.DW, 1000, 2 * (MR + 1)) : new Float32Array(2 * (MR + 1)); B.mot = d.mot || { demo: 0, self: 0, replay: 0, skill: 0, cnt: [] }; B.mot.cnt = B.mot.cnt || [];
   if (!d.DW) motorReplay(Math.min(120, 3 * B.useS.filter(u => u).length));   // une mémoire d'avant le réseau moteur : il apprend d'abord en rejouant les formes qu'elle connaît
-  B.WQ = new Float32Array(NSI * NQ); if (d.WQ) { const o = dec(d.WQ, 1000, NSI * (oW + 1)); for (let q = 0; q < NSI; q++) { for (let i = 0; i < Math.min(oW, NW); i++) B.WQ[q * NQ + i] = o[q * (oW + 1) + i]; B.WQ[q * NQ + NW] = o[q * (oW + 1) + oW]; } }
-  B.WV = Float32Array.from(d.WV || new Array(NSI).fill(0)); B.WG = d.WG || [1, 1, 1];
+  B.WQ = new Float32Array(NSI * NQ); if (d.WQ) { const oN = d.nsi || 9, o = dec(d.WQ, 1000, oN * (oW + 1)); for (let q = 0; q < Math.min(oN, NSI); q++) { for (let i = 0; i < Math.min(oW, NW); i++) B.WQ[q * NQ + i] = o[q * (oW + 1) + i]; B.WQ[q * NQ + NW] = o[q * (oW + 1) + oW]; } }
+  B.WV = new Float32Array(NSI); (d.WV || []).slice(0, NSI).forEach((v, q) => B.WV[q] = v); B.WG = d.WG || [1, 1, 1];
+  B.H.agac = B.H.agac || 0;   // la frustration n'existait pas encore
   B.bg = d.bg.map((w, i) => w.length < FEAT.length ? [...w, ...INNATE_BG[i].slice(w.length)] : w); while (B.bg.length < ACTS.length) B.bg.push(INNATE_BG[B.bg.length].slice());   // anciennes mémoires : l'envie de jouer arrive avec ses penchants de naissance
   B.pl = d.pl || newPlay(B.seed); B.pl.hold = -1; B.pl.net = B.pl.net || newPlayNet();   // une mémoire d'avant le réseau du jeu : ses gestes repartent de zéro, ce qu'elle sait des jouets reste
   { const f = newPlay(B.seed); B.pl.scr = B.pl.scr || f.scr; B.pl.perm = B.pl.perm ?? f.perm; B.pl.bel = B.pl.bel || f.bel; B.pl.st = { ...f.st, ...B.pl.st }; $('#bScr').setAttribute('aria-pressed', B.pl.scr.on); B.pl.vit = B.pl.vit || f.vit; B.pl.want = B.pl.want || f.want; $('#bVit').setAttribute('aria-pressed', B.pl.vit.on); }
