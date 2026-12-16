@@ -82,7 +82,7 @@ details.pn:not([open])>summary{margin-bottom:0}
 .emo i{width:7px;height:7px;border-radius:50%;background:var(--c)}
 #in{width:100%;font:14px "IBM Plex Sans",sans-serif;padding:9px 11px;border-radius:7px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 #pad{width:100%;aspect-ratio:4/3;border-radius:7px;background:#fbfbf8;touch-action:none;display:block;cursor:crosshair;border:1px solid var(--line)}
-#play{width:100%;aspect-ratio:4/3;border-radius:7px;background:#fbfbf8;touch-action:none;display:block;cursor:grab;border:1px solid var(--line)}#play.hold{cursor:grabbing}#pad[hidden],#play[hidden],#bClear[hidden],#bTidy[hidden]{display:none}
+#play{width:100%;aspect-ratio:4/3;border-radius:7px;background:#fbfbf8;touch-action:none;display:block;cursor:grab;border:1px solid var(--line)}#play.hold{cursor:grabbing}#pad[hidden],#play[hidden],#bClear[hidden],#bTidy[hidden],#bScr[hidden],#playLegend[hidden]{display:none}#bScr[aria-pressed=true]{background:var(--soft)}
 .seg{display:flex;gap:4px}.hd .seg{margin:0}.seg button{min-height:28px;font-size:12px;display:inline-flex;align-items:center;gap:6px}.seg i{width:6px;height:6px;border-radius:50%;background:var(--her);visibility:hidden}.seg i.on{visibility:visible}
 .legend{display:flex;gap:12px;font:11px var(--mono);color:var(--mute)}.legend i{display:inline-block;width:10px;height:2px;vertical-align:middle;margin-right:5px}
 .kbs{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
@@ -101,9 +101,9 @@ details.pn:not([open])>summary{margin-bottom:0}
 <div class="emo" id="emo" aria-label="Émotions"></div>
 <input id="in" autocomplete="off" placeholder="Message" aria-label="Message">
 </section>
-<section class="pn"><div class="hd"><div class="tabs seg" role="tablist" id="padTabs" aria-label="Dessin ou jeu"><button role="tab" data-v="dessin" aria-selected="true">Dessin<i title="elle dessine"></i></button><button role="tab" data-v="jeu" aria-selected="false">Jeu<i title="elle joue"></i></button></div><button id="bClear">Effacer</button><button id="bTidy" hidden>Ranger</button></div>
+<section class="pn"><div class="hd"><div class="tabs seg" role="tablist" id="padTabs" aria-label="Dessin ou jeu"><button role="tab" data-v="dessin" aria-selected="true">Dessin<i title="elle dessine"></i></button><button role="tab" data-v="jeu" aria-selected="false">Jeu<i title="elle joue"></i></button></div><button id="bClear">Effacer</button><button id="bScr" hidden aria-pressed="true">Écran</button><button id="bTidy" hidden>Ranger</button></div>
 <canvas id="pad"></canvas><canvas id="play" hidden aria-label="Zone de jeu : attrape un jouet pour le déplacer ou le lancer"></canvas>
-<div class="legend" style="margin-top:6px"><span><i style="background:var(--ink)"></i>toi</span><span><i style="background:var(--her)"></i><span class="subjName">Blip</span></span></div>
+<div class="legend" style="margin-top:6px"><span><i style="background:var(--ink)"></i>toi</span><span><i style="background:var(--her)"></i><span class="subjName">Blip</span></span></div><p class="hint" id="playLegend" hidden style="margin-top:4px">Pointillés gris : un jouet caché, que toi seul vois. Cercle corail : là où elle croit qu’il est ; il pâlit quand elle l’oublie.</p>
 </section>
 </div>
 <section class="pn o4"><h2>Claviers</h2>
@@ -991,14 +991,44 @@ const TOYS = [
 function newPlay(seed) {
   const g = mulberry((seed ^ 0x5bd1e995) >>> 0);
   return {
-    toys: TOYS.map((T, i) => ({ x: .75 + i * .85, y: WH - (T.sh === 'c' ? T.r : T.h / 2), vx: 0, vy: 0, ang: 0 })),
+    toys: TOYS.map((T, i) => ({ x: [.45, 1.1, 1.75, 3.47][i], y: WH - (T.sh === 'c' ? T.r : T.h / 2), vx: 0, vy: 0, ang: 0 })),
     bod: { x: .35, y: WH - .7, vx: 0, vy: 0 }, hold: -1, hox: 0, hoy: 0,
     th0: (g() < .5 ? -1 : 1) * (.35 + g() * .3), g0: .45 + g() * .25,   // son corps à la naissance : il part de travers et trop lentement
     cr: 0, cg: 1, prec: 0, eA: 0, eG: 0, n: 0,                          // cervelet : correction apprise de la direction et de la vitesse
     grip: .05,                                                          // serrer au contact : presque jamais au début
     know: TOYS.map(() => ({ mob: .4, bou: .25, pe: .5, n: 0, touch: 0 })), cat: [], lastUserToy: -1,
-    st: { touch: 0, grips: 0, drops: 0, bouts: 0 }
+    st: { touch: 0, grips: 0, drops: 0, bouts: 0, hid: 0, back: 0, found: 0, forgot: 0, misplaced: 0 },
+    scr: { on: true, x: 2.55, w: .95, h: 1.1 },          // un écran posé au sol : ce qui passe derrière, elle ne le voit plus
+    perm: .02,                                          // permanence de l'objet : 0 = loin des yeux, loin du cœur ; 1 = elle sait qu'il est toujours là
+    bel: TOYS.map(() => ({ x: 0, y: 0, conf: 1, hid: false }))   // où elle croit que chaque jouet se trouve, et à quel point
   };
+}
+const permHL = () => .5 + B.pl.perm * 60;   // demi-vie, en secondes, de son souvenir d'un jouet caché
+function occluded(i) {
+  const S = B.pl.scr, o = B.pl.toys[i], T = TOYS[i]; if (!S || !S.on) return false;
+  const ex = T.sh === 'c' ? T.r : T.w / 2, ey = T.sh === 'c' ? T.r : T.h / 2;
+  return o.x - ex > S.x - S.w / 2 - .03 && o.x + ex < S.x + S.w / 2 + .03 && o.y - ey > WH - S.h - .03;
+}
+const view = i => { const b = B.pl.bel[i]; return b.hid ? b : B.pl.toys[i]; };   // le jouet tel qu'elle le connaît
+function seeToys() {   // ce qu'elle voit des jouets, et ce qu'elle en croit quand elle ne les voit plus
+  const P = B.pl, f = Math.pow(.5, .1 / permHL());
+  if (asleep) { for (const b of P.bel) if (b.hid) b.conf *= f; return; }   // les yeux fermés : rien de neuf, les souvenirs s'effacent
+  P.toys.forEach((o, i) => {
+    const b = P.bel[i], T = TOYS[i], vis = !occluded(i) || touchNow[i] || P.hold === i;
+    if (vis) {
+      if (b.hid) {   // il réapparaît : existait-il encore pour elle ?
+        const d = Math.hypot(o.x - b.x, o.y - b.y), lost = 1 - b.conf;
+        P.perm = clamp(P.perm + .012 * lost * (1 - P.perm)); P.st.back++;   // il était toujours là : son souvenir aurait dû tenir
+        if (lost > .5) { cands.push({ src: 2, label: `${T.nom} réapparaît`, s: .5 + .4 * lost }); visNov = Math.max(visNov, lost); B.H.da = clamp(B.H.da + .3 * lost, -1, 1); }
+        else if (d > .8) { P.st.misplaced++; cands.push({ src: 2, label: `${T.nom} n’est pas là où elle le croyait`, s: .8 }); visNov = 1; B.H.da = clamp(B.H.da + .4, -1, 1); B.H.neo = clamp(B.H.neo + .2); once('ailleurs', `A été surprise de retrouver ${T.nom} ailleurs que là où il avait disparu`); }
+        if (P.perm > .5) once('perm', 'Se souvient d’un jouet caché pendant plus de 30 secondes');
+      }
+      b.x = o.x; b.y = o.y; b.conf = 1; b.hid = false;
+    } else if (!b.hid) {   // il vient de disparaître
+      b.hid = true; b.x = o.x; b.y = o.y; P.st.hid++;
+      if (!asleep) cands.push({ src: 2, label: `${T.nom} disparaît derrière l’écran`, s: .45 });
+    } else b.conf *= f;
+  });
 }
 const rotV = (v, a) => [v[0] * Math.cos(a) - v[1] * Math.sin(a), v[0] * Math.sin(a) + v[1] * Math.cos(a)];
 const wrapA = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
@@ -1089,13 +1119,13 @@ function playTick() {
   for (const o of P.toys) { o.px = o.x; o.py = o.y; } bd.px = bd.x; bd.py = bd.y;
   control(); touchNow = []; impacts = [];
   const dt = .1 / PSUB; for (let k = 0; k < PSUB; k++) physStep(dt);
-  learnBody(bd.px, bd.py);
-  for (const ev of impacts) if (!asleep) learnToy(ev.i, 'rebond', ev.vout / ev.vin);
+  learnBody(bd.px, bd.py); seeToys();
+  for (const ev of impacts) if (!asleep && !P.bel[ev.i].hid) learnToy(ev.i, 'rebond', ev.vout / ev.vin);
   if (pplan && pplan.watch !== undefined) {   // après le coup : garde-t-il son élan ?
     const o = P.toys[pplan.i], v = Math.abs(o.vx), pl = pplan; pl.dist = Math.max(pl.dist || 0, Math.abs(o.x - pl.x0));
     if (v > (pl.vmax || 0)) pl.vmax = v;
     if (pl.vmax > .3 && pl.t5 === undefined) pl.t5 = B.ticks + 6;
-    if (pl.t5 === B.ticks && !((o.hit ?? -1e9) > pl.t5 - 6)) pl.vlater = v;   // s'il a heurté quelque chose, ça ne dit rien de lui
+    if (pl.t5 === B.ticks && !((o.hit ?? -1e9) > pl.t5 - 6) && !P.bel[pl.i].hid) pl.vlater = v;   // s'il a heurté quelque chose, ça ne dit rien de lui
   }
 }
 function learnToy(i, kind, obs) {   // ce qu'elle attend d'un jouet, et la surprise quand il fait autre chose
@@ -1133,17 +1163,24 @@ function toyFor(im) {   // un mot évoque une forme ou un objet : est-ce un des 
 }
 function startPlay() {   // préfrontal : choisir un jouet, plutôt celui qu'elle ne comprend pas encore
   const P = B.pl, t = B.ticks, im = imagine && t - imagine.t < 150 ? toyFor(imagine) : -1;
-  const sc = P.know.map((k, i) => k.pe * 1.5 + .5 / (1 + k.touch * .15) + (i === im ? 2.5 : 0) + (i === P.lastUserToy && t - userPlayT < 300 ? 1 : 0));
+  const sc = P.know.map((k, i) => { const c = P.bel[i].hid ? P.bel[i].conf : 1; if (c < .15) return -1e9; return k.pe * 1.5 + .5 / (1 + k.touch * .15) + (i === im ? 2.5 : 0) + (i === P.lastUserToy && t - userPlayT < 300 ? 1 : 0) + (P.bel[i].hid ? .6 : 0) + Math.log(c); });
+  if (sc.every(v => v < -1e8)) { pplan = null; return; }   // elle ne croit plus à aucun jouet
   const ex = sc.map(v => Math.exp(v / .35)), z = ex.reduce((a, b) => a + b, 0); let u = Math.random() * z, i = 0; while (i < ex.length - 1 && (u -= ex[i]) > 0) i++;
-  pplan = { i, ph: 'approche', dir: Math.random() < .5 ? -1 : 1, t: t, rw: 0, touched: false };
+  pplan = { i, ph: 'approche', dir: Math.random() < .5 ? -1 : 1, t: t, rw: 0, touched: false, search: P.bel[i].hid };
+  if (pplan.search) { cands.push({ src: 5, label: `chercher ${TOYS[i].nom} derrière l’écran`, s: .7 }); once('cherche-cache', `A cherché ${TOYS[i].nom} derrière l’écran`); }
   cands.push({ src: 5, label: i === im ? `« ${imagine.w} » : elle va vers ${TOYS[i].nom}` : `l’envie de jouer avec ${TOYS[i].nom}`, s: i === im ? .8 : .45 }); regs.PF = .6;
   if (i === im) once('cherche', `Est allée vers ${TOYS[i].nom} quand tu as dit « ${imagine.w} »`);
 }
 function stopPlay() { if (B.pl.hold >= 0) { B.pl.hold = -1; } pplan = null; }
 function planTick() {
   if (!pplan) return;
-  const P = B.pl, pl = pplan, o = P.toys[pl.i], T = TOYS[pl.i], bd = P.bod, ext = T.sh === 'c' ? T.r : T.w / 2, eyv = T.sh === 'c' ? T.r : T.h / 2, dur = B.ticks - pl.t;
+  const P = B.pl, pl = pplan, o = view(pl.i), T = TOYS[pl.i], bd = P.bod, ext = T.sh === 'c' ? T.r : T.w / 2, eyv = T.sh === 'c' ? T.r : T.h / 2, dur = B.ticks - pl.t;
   const gy = y => Math.min(y, WH - BODY_R - .01);
+  if (P.bel[pl.i].hid && P.bel[pl.i].conf < .15 && pl.ph !== 'regarder') {   // le souvenir s'est éteint en chemin
+    P.st.forgot++; cands.push({ src: 5, label: `elle oublie ${T.nom}`, s: .4 });
+    if (P.perm < .2) once('oubli', `A oublié ${T.nom} dès qu’il a disparu derrière l’écran`);
+    return endPlay();
+  }
   if (pl.ph === 'approche' || pl.ph === 'descendre') {   // passer par-dessus les autres jouets, puis se poser à côté de celui-là
     if (o.x - ext < .6) pl.dir = 1; else if (o.x + ext > WW - .6) pl.dir = -1;   // un jouet contre un mur se pousse vers le milieu
     const behind = pl.dir > 0 ? o.x - ext : WW - o.x - ext, roomy = behind > 2 * BODY_R + .1;   // pas la place derrière : elle le frappe par le haut, de biais
@@ -1155,7 +1192,7 @@ function planTick() {
     if (dur > 110) return endPlay();
   } else if (pl.ph === 'frapper') {   // aller vers lui
     pl.goal = pl.roomy ? [o.x + pl.dir * 1.2, gy(o.y)] : [o.x + pl.dir * .25, o.y + eyv]; pl.spd = 2.6;
-    if (touchNow[pl.i]) onToyContact(); else if (dur > 25) return endPlay();
+    if (touchNow[pl.i]) onToyContact(); else if (dur > 25) { if (P.bel[pl.i].hid) P.bel[pl.i].conf *= .3; return endPlay(); }   // pas là où elle croyait : elle y croit moins
   } else if (pl.ph === 'pousser') {
     pl.goal = null; pl.ph = 'regarder'; pl.t = B.ticks;   // un coup, puis elle s'arrête pour voir
   } else if (pl.ph === 'porter') {   // le soulever et l'emmener
@@ -1173,7 +1210,8 @@ function planTick() {
 }
 function onToyContact() {
   const P = B.pl, pl = pplan, o = P.toys[pl.i], bd = P.bod, T = TOYS[pl.i];
-  if (pl.ph !== 'frapper') return; pl.touched = true; P.know[pl.i].touch++; P.st.touch++; perceiveToy(pl.i);
+  if (pl.ph !== 'frapper') return; pl.touched = true;
+  if (pl.search) { P.st.found++; P.perm = clamp(P.perm + .04 * (1 - P.perm)); pl.rw += .4; cands.push({ src: 3, label: `elle retrouve ${T.nom}`, s: .8 }); once('retrouve', `A retrouvé ${T.nom} derrière l’écran`); } P.know[pl.i].touch++; P.st.touch++; perceiveToy(pl.i);
   cands.push({ src: 3, label: `son corps touche ${T.nom}`, s: .45 }); pl.rw += .15; pl.t = B.ticks;
   if (Math.random() < P.grip && T.m < 2) {   // serrer : au début presque jamais, puis de plus en plus si ça donne quelque chose
     P.hold = pl.i; P.hox = o.x - bd.x; P.hoy = o.y - bd.y; P.st.grips++; pl.ph = 'porter'; pl.gx = clamp(o.x + (Math.random() - .5) * 1.6, .4, WW - .4);
@@ -1194,8 +1232,11 @@ function toyAt(x, y) {
   for (let i = T.length - 1; i >= 0; i--) { const g = TOYS[i], o = T[i]; if (g.sh === 'c' ? Math.hypot(x - o.x, y - o.y) < g.r + .06 : Math.abs(x - o.x) < g.w / 2 + .06 && Math.abs(y - o.y) < g.h / 2 + .06) return i; }
   return -1;
 }
+let scrDrag = null;
 play.addEventListener('pointerdown', e => {
-  const [x, y] = worldOf(e), i = toyAt(x, y); if (i < 0) return;
+  const [x, y] = worldOf(e), i = toyAt(x, y), S = B.pl.scr;
+  if (i < 0 && S.on && Math.abs(x - S.x) < S.w / 2 && y > WH - S.h) { try { play.setPointerCapture(e.pointerId); } catch {} scrDrag = { dx: S.x - x }; play.classList.add('hold'); return; }
+  if (i < 0) return;
   try { play.setPointerCapture(e.pointerId); } catch {}
   const P = B.pl, o = P.toys[i];
   if (P.hold === i) { P.hold = -1; if (pplan) pplan.ph = 'regarder'; cands.push({ src: 2, label: `tu lui prends ${TOYS[i].nom}`, s: .7 }); B.H.rheo = clamp(B.H.rheo + .05); }
@@ -1206,6 +1247,7 @@ play.addEventListener('pointerdown', e => {
   play.classList.add('hold');
 });
 play.addEventListener('pointermove', e => {
+  if (scrDrag) { const S = B.pl.scr; S.x = clamp(worldOf(e)[0] + scrDrag.dx, S.w / 2, WW - S.w / 2); return; }
   if (!uHeld) return;
   const [x, y] = worldOf(e), o = B.pl.toys[uHeld.i], g = TOYS[uHeld.i], ex = g.sh === 'c' ? g.r : g.w / 2, ey = g.sh === 'c' ? g.r : g.h / 2;
   o.x = o.px = clamp(x + uHeld.ox, ex, WW - ex); o.y = o.py = clamp(y + uHeld.oy, ey, WH - ey);
@@ -1213,6 +1255,7 @@ play.addEventListener('pointermove', e => {
   userPlayT = lastUserT = B.ticks;
 });
 function releaseToy() {
+  if (scrDrag) { scrDrag = null; play.classList.remove('hold'); return; }
   if (!uHeld) return;
   const h = uHeld.hist, o = B.pl.toys[uHeld.i], a = h[0], b = h[h.length - 1], dt = Math.max(16, b[2] - a[2]) / 1000;
   o.vx = clamp((b[0] - a[0]) / dt, -12, 12); o.vy = clamp((b[1] - a[1]) / dt, -12, 12);
@@ -1234,6 +1277,23 @@ function drawPlay() {
     else if (g.sh === 'c') { plx.beginPath(); plx.arc(X, Y, g.r * s, 0, 6.3); plx.fill(); plx.strokeStyle = 'rgba(255,255,255,.55)'; plx.lineWidth = 2; plx.beginPath(); plx.arc(X, Y, g.r * .62 * s, o.ang, o.ang + 1.3); plx.stroke(); }
     else { plx.beginPath(); plx.roundRect ? plx.roundRect(X - g.w / 2 * s, Y - g.h / 2 * s, g.w * s, g.h * s, 3) : plx.rect(X - g.w / 2 * s, Y - g.h / 2 * s, g.w * s, g.h * s); plx.fill(); }
   });
+  const S = P.scr;
+  if (S && S.on) {
+    const X0 = (S.x - S.w / 2) * s, Y0 = (WH - S.h) * s;
+    plx.fillStyle = '#cfc8b8'; plx.beginPath(); plx.roundRect ? plx.roundRect(X0, Y0, S.w * s, S.h * s, [6, 6, 0, 0]) : plx.rect(X0, Y0, S.w * s, S.h * s); plx.fill();
+    plx.strokeStyle = 'rgba(29,36,36,.18)'; plx.lineWidth = 1; plx.stroke();
+    P.toys.forEach((o, i) => {   // ce que toi tu sais : le jouet est là, en transparence
+      if (!occluded(i)) return; const g = TOYS[i], [x, y] = pos(o, i), X = x * s, Y = y * s;
+      plx.setLineDash([3, 3]); plx.strokeStyle = 'rgba(29,36,36,.55)'; plx.lineWidth = 1.2; plx.beginPath();
+      if (g.sh === 'c') plx.arc(X, Y, g.r * s, 0, 6.3); else plx.rect(X - g.w / 2 * s, Y - g.h / 2 * s, g.w * s, g.h * s);
+      plx.stroke(); plx.setLineDash([]);
+    });
+  }
+  P.bel.forEach((b, i) => {   // ce qu'elle croit : un repère qui s'efface avec son souvenir
+    if (!b.hid || b.conf < .05 || asleep) return;
+    plx.globalAlpha = clamp(b.conf); plx.strokeStyle = '#ff6a3d'; plx.lineWidth = 1.5; plx.setLineDash([2, 3]);
+    plx.beginPath(); plx.arc(b.x * s, b.y * s, (TOYS[i].sh === 'c' ? TOYS[i].r : Math.min(TOYS[i].w, .5) / 2) * s + 5, 0, 6.3); plx.stroke(); plx.setLineDash([]); plx.globalAlpha = 1;
+  });
   const [bx, by] = pos(P.bod, -1), BX = bx * s, BY = by * s, Rr = BODY_R * s;
   if (pplan && pplan.goal && !asleep) { plx.strokeStyle = 'rgba(255,106,61,.35)'; plx.setLineDash([3, 4]); plx.lineWidth = 1; plx.beginPath(); plx.moveTo(BX, BY); plx.lineTo(pplan.goal[0] * s, pplan.goal[1] * s); plx.stroke(); plx.setLineDash([]); }
   const gl = plx.createRadialGradient(BX, BY, Rr * .6, BX, BY, Rr * 1.9); gl.addColorStop(0, `rgba(255,106,61,${asleep ? .12 : .28})`); gl.addColorStop(1, 'rgba(255,106,61,0)');
@@ -1244,9 +1304,10 @@ function drawPlay() {
 $('#padTabs').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const v = b.dataset.v;
   for (const x of $('#padTabs').children) x.setAttribute('aria-selected', x === b);
-  $('#pad').hidden = v !== 'dessin'; $('#bClear').hidden = v !== 'dessin'; play.hidden = v !== 'jeu'; $('#bTidy').hidden = v !== 'jeu';
+  $('#pad').hidden = v !== 'dessin'; $('#bClear').hidden = v !== 'dessin'; play.hidden = v !== 'jeu'; $('#bTidy').hidden = v !== 'jeu'; $('#bScr').hidden = v !== 'jeu'; $('#playLegend').hidden = v !== 'jeu';
   canvasDirty = true;
 });
+$('#bScr').onclick = () => { const S = B.pl.scr; S.on = !S.on; $('#bScr').setAttribute('aria-pressed', S.on); };
 $('#bTidy').onclick = () => { stopPlay(); uHeld = null; const fresh = newPlay(B.seed); B.pl.toys.forEach((o, i) => Object.assign(o, fresh.toys[i])); };
 
 /* ---------- une "pensée" toutes les 100 ms ---------- */
@@ -1411,7 +1472,8 @@ function renderMemory() {
     const P = B.pl, f2 = v => v.toFixed(2), okC = c => c && (c.o ?? c.p) >= 0;
     V.innerHTML = `<p class="hint">Ce qu'elle a appris des jouets en les touchant et en te regardant jouer. « Roule » : part de sa vitesse qu'elle s'attend à voir le jouet garder une demi-seconde après une poussée. « Rebond » : part de la vitesse qu'elle attend après une chute (valeur réelle entre parenthèses). Surprise : son erreur récente.</p>
       <table class="hm"><tr><th>jouet</th><th style="text-align:right">touché</th><th style="text-align:right">roule</th><th style="text-align:right">rebond</th><th style="text-align:right">surprise</th><th>pour elle</th></tr>${TOYS.map((T, i) => { const k = P.know[i], c = okC(P.cat && P.cat[i]) ? P.cat[i] : null, wf = c ? (c.o !== undefined ? wordForO(c.o) : wordFor(c.p)) : null; return `<tr><th>${T.nom}</th><td>${k.touch}</td><td>${f2(k.mob)}</td><td>${f2(k.bou)} <small style="color:var(--mute)">(${f2(T.e)})</small></td><td>${f2(k.pe)}</td><td style="text-align:left">${c ? (c.o !== undefined ? 'objet' : 'forme') + (wf && wf.s > .15 ? ' « ' + escH(wf.w) + ' »' : '') : '·'}</td></tr>`; }).join('')}</table>
-      <table class="hm"><tr><th>geste</th><th style="text-align:right"></th></tr><tr><th>attraper (probabilité au contact)</th><td>${pct(P.grip)}</td></tr><tr><th>biais de naissance du corps</th><td>${Math.round(P.th0 * 57.3)}°, vitesse ×${f2(P.g0)}</td></tr><tr><th>correction apprise par le cervelet</th><td>${Math.round(P.cr * 57.3)}°, ×${f2(P.cg)}</td></tr><tr><th>contacts, prises, lâchers, parties</th><td>${P.st.touch}, ${P.st.grips}, ${P.st.drops}, ${P.st.bouts}</td></tr></table>`;
+      <table class="hm"><tr><th>geste</th><th style="text-align:right"></th></tr><tr><th>attraper (probabilité au contact)</th><td>${pct(P.grip)}</td></tr><tr><th>biais de naissance du corps</th><td>${Math.round(P.th0 * 57.3)}°, vitesse ×${f2(P.g0)}</td></tr><tr><th>correction apprise par le cervelet</th><td>${Math.round(P.cr * 57.3)}°, ×${f2(P.cg)}</td></tr><tr><th>contacts, prises, lâchers, parties</th><td>${P.st.touch}, ${P.st.grips}, ${P.st.drops}, ${P.st.bouts}</td></tr></table>
+      <table class="hm"><tr><th>permanence de l'objet</th><th style="text-align:right"></th></tr><tr><th>un jouet caché existe encore pour elle pendant (demi-vie)</th><td>${permHL() < 10 ? permHL().toFixed(1) : Math.round(permHL())} s</td></tr><tr><th>disparitions, réapparitions</th><td>${P.st.hid}, ${P.st.back}</td></tr><tr><th>recherches réussies, oublis en chemin</th><td>${P.st.found}, ${P.st.forgot}</td></tr><tr><th>surprises : pas là où il avait disparu</th><td>${P.st.misplaced}</td></tr></table>`;
   } else if (memTab === 'habitudes') {
     const col = v => v > 0 ? `color-mix(in srgb,var(--her) ${Math.min(100, Math.round(v * 60))}%,transparent)` : `color-mix(in srgb,#4f7bd8 ${Math.min(100, Math.round(-v * 60))}%,transparent)`;
     V.innerHTML = `<p class="hint">Ganglions de la base : poids appris par action. Entre parenthèses, l'écart avec ses penchants de naissance, creusé par la dopamine.</p><div class="scroll"><table class="hm"><tr><th></th>${ACTS.map(a => `<th style="text-align:right">${a}</th>`).join('')}</tr>${FEAT.map((f, i) => `<tr><th>${f}</th>${ACTS.map((a, ai) => { const v = B.bg[ai][i], d = v - INNATE_BG[ai][i]; return `<td style="background:${col(v)}">${v.toFixed(2)}${Math.abs(d) > .02 ? ` <small style="color:var(--mute)">(${d > 0 ? '+' : ''}${d.toFixed(2)})</small>` : ''}</td>`; }).join('')}</tr>`).join('')}</table></div>`;
@@ -1447,6 +1509,7 @@ function restore(d) {
   if (d.objs) { B.objs = d.objs; B.AO = grid(d.AO, 30000, oO, oW, NO, NW); }
   B.bg = d.bg.map((w, i) => w.length < FEAT.length ? [...w, ...INNATE_BG[i].slice(w.length)] : w); while (B.bg.length < ACTS.length) B.bg.push(INNATE_BG[B.bg.length].slice());   // anciennes mémoires : l'envie de jouer arrive avec ses penchants de naissance
   B.pl = d.pl || newPlay(B.seed); B.pl.hold = -1;
+  { const f = newPlay(B.seed); B.pl.scr = B.pl.scr || f.scr; B.pl.perm = B.pl.perm ?? f.perm; B.pl.bel = B.pl.bel || f.bel; B.pl.st = { ...f.st, ...B.pl.st }; $('#bScr').setAttribute('aria-pressed', B.pl.scr.on); }
   B.wc = d.wc || {}; B.sw = d.sw || {}; memDirty = true; B.st = { mergedS: 0, mergedO: 0, recycled: 0, faded: 0, ...B.st };
   if (d.fv !== 2) for (let p = 0; p < oS; p++) if (B.useS[p] && B.EX[p]) B.PF.set(feat(B.EX[p]), p * NF);   // vision v2 : ses prototypes sont recalculés depuis l'exemple gardé pour chaque forme
   B.seenS = pad(d.seenS || new Array(oS).fill(B.ticks), NS, 0); B.seenO = d.seenO || B.objs.map(() => B.ticks); B.seenW = d.seenW || B.vocab.map(() => B.ticks); B.lastCons = d.lastCons ?? B.ticks;   // anciennes mémoires : tout compte comme vu aujourd'hui, rien ne décline dès la première nuit
