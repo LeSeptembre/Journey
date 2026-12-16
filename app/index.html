@@ -82,7 +82,7 @@ details.pn:not([open])>summary{margin-bottom:0}
 .emo i{width:7px;height:7px;border-radius:50%;background:var(--c)}
 #in{width:100%;font:14px "IBM Plex Sans",sans-serif;padding:9px 11px;border-radius:7px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 #pad{width:100%;aspect-ratio:4/3;border-radius:7px;background:#fbfbf8;touch-action:none;display:block;cursor:crosshair;border:1px solid var(--line)}
-#play{width:100%;aspect-ratio:4/3;border-radius:7px;background:#fbfbf8;touch-action:none;display:block;cursor:grab;border:1px solid var(--line)}#play.hold{cursor:grabbing}#pad[hidden],#play[hidden],#bClear[hidden],#bTidy[hidden],#bScr[hidden],#playLegend[hidden]{display:none}#bScr[aria-pressed=true]{background:var(--soft)}
+#play{width:100%;aspect-ratio:4/3;border-radius:7px;background:#fbfbf8;touch-action:none;display:block;cursor:grab;border:1px solid var(--line)}#play.hold{cursor:grabbing}#pad[hidden],#play[hidden],#bClear[hidden],#bTidy[hidden],#bScr[hidden],#bVit[hidden],#playLegend[hidden]{display:none}#bScr[aria-pressed=true],#bVit[aria-pressed=true]{background:var(--soft)}
 .seg{display:flex;gap:4px}.hd .seg{margin:0}.seg button{min-height:28px;font-size:12px;display:inline-flex;align-items:center;gap:6px}.seg i{width:6px;height:6px;border-radius:50%;background:var(--her);visibility:hidden}.seg i.on{visibility:visible}
 .legend{display:flex;gap:12px;font:11px var(--mono);color:var(--mute)}.legend i{display:inline-block;width:10px;height:2px;vertical-align:middle;margin-right:5px}
 .kbs{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
@@ -101,9 +101,9 @@ details.pn:not([open])>summary{margin-bottom:0}
 <div class="emo" id="emo" aria-label="Émotions"></div>
 <input id="in" autocomplete="off" placeholder="Message" aria-label="Message">
 </section>
-<section class="pn"><div class="hd"><div class="tabs seg" role="tablist" id="padTabs" aria-label="Dessin ou jeu"><button role="tab" data-v="dessin" aria-selected="true">Dessin<i title="elle dessine"></i></button><button role="tab" data-v="jeu" aria-selected="false">Jeu<i title="elle joue"></i></button></div><button id="bClear">Effacer</button><button id="bScr" hidden aria-pressed="true">Écran</button><button id="bTidy" hidden>Ranger</button></div>
+<section class="pn"><div class="hd"><div class="tabs seg" role="tablist" id="padTabs" aria-label="Dessin ou jeu"><button role="tab" data-v="dessin" aria-selected="true">Dessin<i title="elle dessine"></i></button><button role="tab" data-v="jeu" aria-selected="false">Jeu<i title="elle joue"></i></button></div><button id="bClear">Effacer</button><button id="bScr" hidden aria-pressed="true">Écran</button><button id="bVit" hidden aria-pressed="true">Vitrine</button><button id="bTidy" hidden>Ranger</button></div>
 <canvas id="pad"></canvas><canvas id="play" hidden aria-label="Zone de jeu : attrape un jouet pour le déplacer ou le lancer"></canvas>
-<div class="legend" style="margin-top:6px"><span><i style="background:var(--ink)"></i>toi</span><span><i style="background:var(--her)"></i><span class="subjName">Blip</span></span></div><p class="hint" id="playLegend" hidden style="margin-top:4px">Pointillés gris : un jouet caché, que toi seul vois. Cercle corail : là où elle croit qu’il est ; il pâlit quand elle l’oublie.</p>
+<div class="legend" style="margin-top:6px"><span><i style="background:var(--ink)"></i>toi</span><span><i style="background:var(--her)"></i><span class="subjName">Blip</span></span></div><p class="hint" id="playLegend" hidden style="margin-top:4px">Pointillés gris : un jouet caché, que toi seul vois. Cercle corail : là où elle croit qu’il est ; il pâlit quand elle l’oublie. Vitrine : elle voit ce qu’il y a dedans mais ne peut pas l’ouvrir ; sors-en un jouet près d’elle pour le lui donner.</p>
 </section>
 </div>
 <section class="pn o4"><h2>Claviers</h2>
@@ -224,6 +224,7 @@ function born(seed) {
     cb: { s: 1, r: 0, prec: 0, eS: 0, eR: 0, n: 0 },     // cervelet : corrections apprises de ses gestes
     dreamShapes: [],
     objs: [], AO: new Float32Array(NO * NW),            // objets : parties et relations, et les mots qui vont avec un objet entier
+    DW: new Float32Array(2 * (MR + 1)), mot: { demo: 0, self: 0, replay: 0, skill: 0, cnt: [] },   // cortex moteur du dessin : ses lectures apprises
     AT: new Float32Array(NW),                           // toi, comme quelqu'un : les mots qui vont avec ta présence auprès d'elle
     AN: new Float32Array(NEEDS.length * NW),            // pour chaque besoin, les mots entendus juste avant qu'il soit soulagé
     st: { heard: 0, said: 0, hits: 0, lmN: 0, accE: 0, chE: 0, agE: .5, spE: 0, spBase: 0, confC: .5, confW: .5, ign: 0, body: 0, rewards: 0, forgot: 0, imit: 0, mergedS: 0, mergedO: 0, recycled: 0, faded: 0 },
@@ -231,7 +232,7 @@ function born(seed) {
     eps: [], journal: [], chat: [], dream: ''
   };
   note('Naissance');
-  buildRes();
+  buildRes(); buildMotor();
   if (typeof resetTransient === 'function' && started) resetTransient();
 }
 let RW, RI, RIw, RIi, Rb, RL, r = new Float32Array(NR);
@@ -434,7 +435,7 @@ pad.addEventListener('pointerup', () => {
   if (mine.pts.length > 2) {
     userDrewT = B.ticks; lastUserT = B.ticks; B.lastUserStroke = mine.pts.slice(); agency(2, drawingNow, false); visDirty = true; social(); episode('dessin', '', .2);
     const { p, act } = seeShape(mine.pts, 'toi');
-    if (p >= 0) addToGroup({ pts: mine.pts.slice(), p, act });
+    if (p >= 0) { addToGroup({ pts: mine.pts.slice(), p, act }); watchStroke(mine.pts, act); }
   }
   mine = null;
 });
@@ -600,6 +601,77 @@ function shapeFor(i) {
   for (let p = 0; p < NS; p++) { let m = 0; for (let j = 0; j < B.vocab.length; j++) m += B.A[p * NW + j]; const sc = B.A[p * NW + i] - m / Math.max(1, B.vocab.length); if (sc > bs) { bs = sc; best = p; } }
   return best === null ? null : { p: best, s: bs };
 }
+/* ---------- cortex moteur du dessin : un réseau récurrent produit le tracé, point par point ----------
+   entrée : ce qu'elle veut dessiner (l'activité de ses catégories visuelles) et une horloge interne ;
+   sortie : la position du crayon à chaque instant (tracé centré, de taille 1).
+   Il apprend en te regardant dessiner (système miroir), en se regardant elle-même, et la nuit en rejouant ce qu'elle a vu. */
+const MR = 600, MKIN = 16, MT = 32; let MGS = 1.5, MGT = -99, MPASS = 2;
+let MRI, MRW, MRGw, MRP, MRb;
+function buildMotor() {   // les connexions du réseau, tirées de sa graine ; seules les lectures apprennent
+  const g = mulberry((B.seed ^ 0x9e3779b9) >>> 0), gauss = () => Math.sqrt(-2 * Math.log(g() || 1e-9)) * Math.cos(6.283 * g());
+  MRI = new Int16Array(MR * MKIN); MRW = new Float32Array(MR * MKIN); MRGw = new Float32Array(MR * NS); MRP = new Float32Array(MR * 7); MRb = new Float32Array(MR);
+  for (let i = 0; i < MR; i++) {
+    for (let j = 0; j < MKIN; j++) { MRI[i * MKIN + j] = g() * MR | 0; MRW[i * MKIN + j] = gauss() * .9 / Math.sqrt(MKIN); }
+    for (let j = 0; j < NS; j++) MRGw[i * NS + j] = gauss();   // chaque intention pousse tout le réseau dans un régime différent
+    for (let j = 0; j < 7; j++) MRP[i * 7 + j] = (g() * 2 - 1) * 1.2;
+    MRb[i] = (g() * 2 - 1) * .3;
+  }
+}
+function motorStates(goal) {   // la dynamique du réseau pendant un tracé, pour une intention donnée
+  const S = []; let x = new Float32Array(MR), gate = new Float32Array(MR), gb = new Float32Array(MR);
+  for (let i = 0; i < MR; i++) { let z = 0; for (let j = 0; j < NS; j++) if (goal[j]) z += MRGw[i * NS + j] * goal[j]; gb[i] = MGS * z; gate[i] = 1 / (1 + Math.exp(-(z - MGT) * 8)); }   // l'intention ouvre un sous-ensemble de neurones (environ un quart) : chaque geste a ses propres neurones
+  for (let t = 0; t < MT; t++) {
+    const ph = t / (MT - 1), U = [ph, Math.sin(Math.PI * ph), Math.cos(Math.PI * ph), Math.sin(2 * Math.PI * ph), Math.cos(2 * Math.PI * ph), Math.sin(3 * Math.PI * ph), Math.cos(3 * Math.PI * ph)], nx = new Float32Array(MR);   // horloge interne : plusieurs rythmes
+    for (let i = 0; i < MR; i++) {
+      if (gate[i] < .02) continue;
+      let v = MRb[i] + gb[i]; for (let j = 0; j < 7; j++) v += MRP[i * 7 + j] * U[j];
+      for (let j = 0; j < MKIN; j++) v += MRW[i * MKIN + j] * x[MRI[i * MKIN + j]];
+      nx[i] = gate[i] * (.5 * x[i] + .5 * Math.tanh(v));
+    }
+    x = nx; S.push(x);
+  }
+  return S;
+}
+const mRead = s => { const W = B.DW; let a = W[MR], b = W[2 * MR + 1]; for (let i = 0; i < MR; i++) { a += W[i] * s[i]; b += W[MR + 1 + i] * s[i]; } return [a, b]; };
+// apprentissage des lectures par moindres carrés récursifs (règle de type FORCE, Sussillo et Abbott 2009) :
+// le réseau garde une trace de ce qu'il a déjà appris (MP), et chaque nouvel exemple corrige surtout ce qui est nouveau
+let MP = null; const MZ = MR + 1;
+function mpInit() { MP = new Float32Array(MZ * MZ); for (let i = 0; i < MZ; i++) MP[i * MZ + i] = 1; }
+function motorLearn(goal, traj, w) {   // rapprocher ce que le réseau produit pour cette intention du tracé donné (32 points, centré, taille 1) ; w : importance de l'exemple
+  if (!MP) mpInit();
+  { let gp = -1, gv = 0; for (let p = 0; p < NS; p++) if (goal[p] > gv) { gv = goal[p]; gp = p; } if (gp >= 0) { B.mot.cnt = B.mot.cnt || []; B.mot.cnt[gp] = (B.mot.cnt[gp] || 0) + 1; } }
+  const S = motorStates(goal), W = B.DW, z = new Float32Array(MZ), k = new Float32Array(MZ);
+  for (let t = 0; t < MT; t++) {
+    z.set(S[t]); z[MR] = 1;
+    let zk = 0; for (let i = 0; i < MZ; i++) { let v = 0; const o = i * MZ; for (let j = 0; j < MZ; j++) v += MP[o + j] * z[j]; k[i] = v; zk += z[i] * v; }
+    const c = w / (1 + w * zk), [a, b] = mRead(S[t]), ea = traj[t][0] - a, eb = traj[t][1] - b;
+    for (let i = 0; i < MR; i++) { W[i] += ea * c * k[i]; W[MR + 1 + i] += eb * c * k[i]; } W[MR] += ea * c * k[MR]; W[2 * MR + 1] += eb * c * k[MR];
+    for (let i = 0; i < MZ; i++) { const ki = c * k[i], o = i * MZ; if (!ki) continue; for (let j = 0; j < MZ; j++) MP[o + j] -= ki * k[j]; }
+  }
+  regs.MO = Math.max(regs.MO, .6);
+}
+const oneHot = p => { const g = new Float32Array(NS); if (p >= 0) g[p] = 1; return g; };
+function goalOf(act) {   // l'intention : la catégorie reconnue domine, les voisines comptent un peu
+  const g = new Float32Array(NS); let m = 0; for (let p = 0; p < NS; p++) { g[p] = Math.pow(act[p] || 0, 4); m = Math.max(m, g[p]); }
+  if (m > 0) for (let p = 0; p < NS; p++) g[p] /= m; return g;
+}
+function motorTrace(goal) { return motorStates(goal).map(mRead); }   // le tracé voulu, sans le corps
+function motorPlan(goal, c, size) {   // ce qu'elle trace vraiment : réseau + exploration + son corps (cervelet)
+  let gp = -1, gv = 0; for (let p = 0; p < NS; p++) if (goal[p] > gv) { gv = goal[p]; gp = p; }
+  const out = motorTrace(goal), known = gp >= 0 ? (B.mot.cnt[gp] || 0) : 0, amp = .04 + .4 / (1 + known / 2);   // un geste encore jamais appris explore beaucoup ; un geste connu tremble à peine
+  let nx = 0, ny = 0;
+  const rel = out.map(([x, y]) => { nx = nx * .92 + (Math.random() - .5) * amp * .5; ny = ny * .92 + (Math.random() - .5) * amp * .5; return [(x + nx) * size, (y + ny) * size]; });
+  return { rel, c, plan: motor(rel, c) };
+}
+function watchStroke(pts, act) {   // système miroir : elle te regarde tracer et son réseau apprend ton geste
+  if (!act || pts.length < 3) return;
+  motorLearn(goalOf(act), normEx(pts), .5 + B.H.mnemo); B.mot.demo++;
+}
+function motorReplay(n) {   // la nuit : les formes qu'elle a vues reviennent et entraînent le geste
+  const ps = []; for (let p = 0; p < NS; p++) if (B.useS[p] && B.EX[p]) ps.push(p);
+  for (let k = 0; k < n && ps.length; k++) { const p = ps[Math.random() * ps.length | 0]; motorLearn(oneHot(p), B.EX[p], .3); B.mot.replay++; }
+}
+
 /* ---------- cervelet : son corps dessine de travers à la naissance, elle apprend à compenser ---------- */
 function bias() { const g = mulberry(B.seed + 7); return { s0: .55 + g() * .15, r0: (g() < .5 ? -1 : 1) * (.25 + g() * .2) }; }
 function motor(rel, c) {   // rel : forme voulue, centrée ; c : où la poser
@@ -645,7 +717,7 @@ function unitShape(st) {   // une forme seule : les mots vont à la forme
   const { p, act } = st;
   for (const w of recentWords) { const k = near8(B.ticks - w.t); if (k) assoc(act, w.i, k); }
   recentShapes.push({ kind: 'shape', act, t: B.ticks });
-  B.lastUserUnit = { kind: 'shape', strokes: [st.pts] };
+  B.lastUserUnit = { kind: 'shape', strokes: [st.pts], acts: [Array.from(act)] };
   const wf = wordForActs(act);
   if (wf && wf.s > .1) {
     const sure = wf.s > .25; evoke = { w: wf.w, p, t: B.ticks, s: wf.s };
@@ -891,20 +963,21 @@ function needRelief(n0, n1) {
 /* ---------- dessiner ---------- */
 function startStroke() {
   const L = B.lastUserUnit, H = B.H, place = () => [.3 + Math.random() * .4, .3 + Math.random() * .4];
-  let plans = null, meta = {};
+  let parts = null, meta = {};
   if (imagine && B.ticks - imagine.t < 120) {   // dessiner ce qu'un mot lui fait imaginer
-    if (imagine.kind === 'obj' && B.objs[imagine.o]) { const c = place(), S = .32; plans = B.objs[imagine.o].parts.map(pt => motor(pt.pts.map(([x, y]) => [(pt.x + x * pt.s) * S, (pt.y + y * pt.s) * S]), c)); meta.imagined = imagine; }
-    else if (imagine.kind !== 'obj') { const pts = protoPts(imagine.p); if (pts.length > 2) { plans = [motor(pts.map(([x, y]) => [(x - .5) * .4, (y - .5) * .4]), place())]; meta.imagined = imagine; } }
+    if (imagine.kind === 'obj' && B.objs[imagine.o]) { const c = place(), S = .32; parts = B.objs[imagine.o].parts.map(pt => motorPlan(oneHot(pt.p), [c[0] + pt.x * S, c[1] + pt.y * S], pt.s * S)); meta.imagined = imagine; }
+    else if (imagine.kind !== 'obj') { parts = [motorPlan(oneHot(imagine.p), place(), .17)]; meta.imagined = imagine; }
     imagine = null;
   }
-  if (!plans && L && Math.random() < .5 + H.thermo * .5) {   // imiter ton dernier dessin, trait par trait ; son cervelet corrige ses biais
+  if (!parts && L && Math.random() < .5 + H.thermo * .5) {   // imiter ton dernier dessin : ce qu'elle en a reconnu, refait par son propre geste
     const all = L.strokes.flat(), g = geom(all), c = [clamp(g.cx + (Math.random() - .5) * .4, .15, .85), clamp(g.cy + (Math.random() - .5) * .3, .15, .85)];
-    plans = L.strokes.map(st => motor(st.map(p => [p[0] - g.cx, p[1] - g.cy]), c)); meta.imit = L;
-  } else if (!plans) {   // gribouiller
-    let x = Math.random(), y = Math.random(), a = Math.random() * 6.3; const plan = [];
-    for (let i = 0; i < 20 + Math.random() * 30; i++) { a += (Math.random() - .5) * (1 + H.neo * 2); x = clamp(x + Math.cos(a) * .02); y = clamp(y + Math.sin(a) * .02); plan.push([x, y]); }
-    plans = [plan];
+    if (L.kind === 'obj' && L.parts) { const b = boxOf(all), S = Math.max(b[2] - b[0], b[3] - b[1], .05); parts = L.parts.map(pt => motorPlan(oneHot(pt.p), [c[0] + pt.x * S, c[1] + pt.y * S], pt.s * S)); }
+    else { const b = boxOf(all); parts = [motorPlan(L.acts ? goalOf(L.acts[0]) : new Float32Array(NS), c, Math.max(.05, b[2] - b[0], b[3] - b[1]))]; }
+    meta.imit = L;
+  } else if (!parts) {   // gribouiller : pas d'intention, le geste explore
+    parts = [motorPlan(new Float32Array(NS), place(), .12 + Math.random() * .1)];
   }
+  const plans = parts.map(x => x.plan); meta.parts = parts;
   if (plans.length > 1) regs.PF = 1;
   stroke = { plans, plan: plans[0], k: 0, i: 0, s: { who: 'elle', pts: [] }, done: [], meta, pause: 0 }; strokes.push(stroke.s); drawingNow = true;
   const hers = strokes.filter(x => x.who === 'elle'); if (hers.length > 14) strokes.splice(strokes.indexOf(hers[0]), 1);   // ses vieux traits s'effacent
@@ -921,17 +994,22 @@ function strokeTick() {
   if (stroke.k + 1 < stroke.plans.length) {   // partie suivante du plan
     stroke.k++; stroke.plan = stroke.plans[stroke.k]; stroke.i = 0; stroke.s = { who: 'elle', pts: [] }; strokes.push(stroke.s); stroke.pause = 2; regs.PF = 1; return;
   }
-  const m = stroke.meta, mine = stroke.done.filter(p => p.length > 2).map(pts => ({ pts, p: seeShape(pts, 'elle').p })).filter(x => x.p >= 0);
+  const m = stroke.meta, mine = stroke.done.filter(p => p.length > 2).map(pts => ({ pts, ...seeShape(pts, 'elle') })).filter(x => x.p >= 0);
+  // le cervelet compare le geste voulu (le réseau) au geste fait (son corps)
+  { const made = stroke.done.flat(), want = m.parts.flatMap(x => x.rel.map(([a, b]) => [x.c[0] + a, x.c[1] + b])); if (made.length > 5) cerebellum(made, want); }
+  // elle se regarde : un trait qu'elle reconnaît bien devient un modèle pour cette forme (apprentissage après coup)
+  for (const x of mine) { const a = x.act[x.p]; if (a >= .72) { motorLearn(oneHot(x.p), normEx(x.pts), .3 * a); B.mot.self++; } }
   let rw = 0;
   if (m.imit) {
     const target = m.imit.strokes.flat(), made = stroke.done.flat();
     let sim;
     if (m.imit.kind === 'obj') { sim = mine.length > 1 ? objSim(describe(mine), m.imit.parts) : 0; if (sim > .6) once('objimit', 'A reproduit un de tes dessins en plusieurs traits'); }
     else { sim = cos(raster([{ pts: made }], 1), raster([{ pts: target }], 1)); if (sim > .6) once('dessin', 'A reproduit la forme d’un de tes dessins'); }
-    rw += sim * .8; cerebellum(made, target);
+    rw += sim * .8; B.mot.skill = B.mot.skill * .9 + .1 * clamp(sim);
   }
   if (m.imagined) {
     const ok = m.imagined.kind === 'obj' ? mine.length > 1 && seeObject(describe(mine), 'elle').o === m.imagined.o : mine.length && mine[0].p === m.imagined.p;
+    B.mot.skill = B.mot.skill * .9 + (ok ? .1 : 0);
     if (ok) { rw += .3; B.st.imagined = (B.st.imagined || 0) + 1; once('imag:' + m.imagined.w, m.imagined.kind === 'obj' ? `A dessiné un objet entier, ce que « ${m.imagined.w} » lui évoque` : `A dessiné ce que « ${m.imagined.w} » lui évoque`); }
   }
   reward(rw, 'dessiner', actF); lastSaid = { t: B.ticks, act: 'dessiner', f: actF, keys: [], need: needs() };
@@ -952,7 +1030,7 @@ function sleep() {
   const keep = B.eps.filter(e => e.tag >= .25); B.st.forgot += B.eps.length - keep.length;
   replayQ = keep.sort((a, b) => b.tag - a.tag); B.eps = [];
   B.dreamShapes = []; dreamDirty = true;
-  if (grp) finalizeGroup(); consolidate(); maybeGrow();
+  if (grp) finalizeGroup(); consolidate(); maybeGrow(); motorReplay(12);
   sys('endormie'); if (B.nights === 1) once('nuit', 'Première nuit de sommeil');
 }
 function sleepTick() {
@@ -1041,7 +1119,9 @@ function newPlay(seed) {
     grip: .05,                                                          // serrer au contact : presque jamais au début
     know: TOYS.map(() => ({ mob: .4, bou: .25, pe: .5, n: 0, touch: 0 })), cat: [], lastUserToy: -1,
     st: { touch: 0, grips: 0, drops: 0, bouts: 0, hid: 0, back: 0, found: 0, forgot: 0, misplaced: 0 },
-    scr: { on: true, x: 2.55, w: .95, h: 1.1 },          // un écran posé au sol : ce qui passe derrière, elle ne le voit plus
+    scr: { on: true, x: 2.55, w: .95, h: 1.1 },
+    vit: { on: true, x0: 2.85, x1: 3.95, y0: .25, y1: 1.15 },   // une vitrine : elle voit ce qu'il y a dedans, mais seul toi peux l'ouvrir
+    want: [-1e9, -1e9, -1e9, -1e9],                     // quand elle a essayé d'atteindre chaque jouet dans la vitrine          // un écran posé au sol : ce qui passe derrière, elle ne le voit plus
     perm: .02,                                          // permanence de l'objet : 0 = loin des yeux, loin du cœur ; 1 = elle sait qu'il est toujours là
     bel: TOYS.map(() => ({ x: 0, y: 0, conf: 1, hid: false }))   // où elle croit que chaque jouet se trouve, et à quel point
   };
@@ -1052,6 +1132,14 @@ function occluded(i) {
   const ex = T.sh === 'c' ? T.r : T.w / 2, ey = T.sh === 'c' ? T.r : T.h / 2;
   return o.x - ex > S.x - S.w / 2 - .03 && o.x + ex < S.x + S.w / 2 + .03 && o.y - ey > WH - S.h - .03;
 }
+const inCase = i => { const V = B.pl.vit, o = B.pl.toys[i]; return !!(V && V.on && o.x > V.x0 && o.x < V.x1 && o.y > V.y0 && o.y < V.y1); };
+function caseWalls() {   // quatre parois de verre, immobiles
+  const V = B.pl.vit; if (!V || !V.on) return [];
+  const t = .05, w = V.x1 - V.x0, h = V.y1 - V.y0;
+  return [{ x: V.x0, y: (V.y0 + V.y1) / 2, w: t, h }, { x: V.x1, y: (V.y0 + V.y1) / 2, w: t, h }, { x: (V.x0 + V.x1) / 2, y: V.y1, w: w + t, h: t }, { x: (V.x0 + V.x1) / 2, y: V.y0, w: w + t, h: t }]
+    .map(g => ({ o: { x: g.x, y: g.y, vx: 0, vy: 0 }, g: { sh: 'b', w: g.w, h: g.h, m: 1e9, e: .2 } }));
+}
+let touchGlass = false;
 const view = i => { const b = B.pl.bel[i]; return b.hid ? b : B.pl.toys[i]; };   // le jouet tel qu'elle le connaît
 function seeToys() {   // ce qu'elle voit des jouets, et ce qu'elle en croit quand elle ne les voit plus
   const P = B.pl, f = Math.pow(.5, .1 / permHL());
@@ -1116,6 +1204,7 @@ function walls(o, g, i) {
 function physStep(dt) {
   const P = B.pl, T = P.toys, bd = P.bod, kin = i => (uHeld && uHeld.i === i) || P.hold === i;
   for (const o of T) o.gr = false;
+  const glass = caseWalls();
   const kk = Math.min(1, (P.kb || 8) * dt); bd.vx += (P.cmd[0] - bd.vx) * kk; bd.vy += (P.cmd[1] - bd.vy) * kk;
   bd.x += bd.vx * dt; bd.y += bd.vy * dt;
   T.forEach((o, i) => {
@@ -1126,6 +1215,7 @@ function physStep(dt) {
   for (let it = 0; it < 3; it++) {
     for (let i = 0; i < T.length; i++) for (let j = i + 1; j < T.length; j++) contact(T[i], TOYS[i], T[j], TOYS[j], kin(i), kin(j));
     for (let i = 0; i < T.length; i++) { if (P.hold === i) continue; if (contact(bd, geomOf(-1), T[i], TOYS[i], false, kin(i)) > 0) touchNow[i] = true; }
+    for (const W of glass) { if (contact(W.o, W.g, bd, BODY_G, true, false) > 0) touchGlass = true; T.forEach((o, i) => { if (!kin(i)) contact(W.o, W.g, o, TOYS[i], true, false); }); }
     walls(bd, geomOf(-1), -1); T.forEach((o, i) => { if (!kin(i)) walls(o, TOYS[i], i); });
   }
   T.forEach((o, i) => {
@@ -1160,7 +1250,7 @@ function learnBody(x0, y0) {   // le cervelet compare le mouvement voulu et le m
 function playTick() {
   const P = B.pl, bd = P.bod; if (!P.cmd) P.cmd = [0, 0];
   for (const o of P.toys) { o.px = o.x; o.py = o.y; } bd.px = bd.x; bd.py = bd.y;
-  control(); touchNow = []; impacts = [];
+  control(); touchNow = []; impacts = []; touchGlass = false;
   const dt = .1 / PSUB; for (let k = 0; k < PSUB; k++) physStep(dt);
   learnBody(bd.px, bd.py); seeToys();
   for (const ev of impacts) if (!asleep && !P.bel[ev.i].hid) learnToy(ev.i, 'rebond', ev.vout / ev.vin);
@@ -1209,7 +1299,7 @@ function startPlay() {   // préfrontal : choisir un jouet, plutôt celui qu'ell
   const sc = P.know.map((k, i) => { const c = P.bel[i].hid ? P.bel[i].conf : 1; if (c < .15) return -1e9; return k.pe * 1.5 + .5 / (1 + k.touch * .15) + (i === im ? 2.5 : 0) + (i === P.lastUserToy && t - userPlayT < 300 ? 1 : 0) + (P.bel[i].hid ? .6 : 0) + Math.log(c); });
   if (sc.every(v => v < -1e8)) { pplan = null; return; }   // elle ne croit plus à aucun jouet
   const ex = sc.map(v => Math.exp(v / .35)), z = ex.reduce((a, b) => a + b, 0); let u = Math.random() * z, i = 0; while (i < ex.length - 1 && (u -= ex[i]) > 0) i++;
-  pplan = { i, ph: 'approche', dir: Math.random() < .5 ? -1 : 1, t: t, rw: 0, touched: false, search: P.bel[i].hid };
+  pplan = { i, ph: 'approche', dir: Math.random() < .5 ? -1 : 1, t: t, rw: 0, touched: false, search: P.bel[i].hid, locked: inCase(i) };
   if (pplan.search) { cands.push({ src: 5, label: `chercher ${TOYS[i].nom} derrière l’écran`, s: .7 }); once('cherche-cache', `A cherché ${TOYS[i].nom} derrière l’écran`); }
   cands.push({ src: 5, label: i === im ? `« ${imagine.w} » : elle va vers ${TOYS[i].nom}` : `l’envie de jouer avec ${TOYS[i].nom}`, s: i === im ? .8 : .45 }); regs.PF = .6;
   if (i === im) once('cherche', `Est allée vers ${TOYS[i].nom} quand tu as dit « ${imagine.w} »`);
@@ -1219,6 +1309,12 @@ function planTick() {
   if (!pplan) return;
   const P = B.pl, pl = pplan, o = view(pl.i), T = TOYS[pl.i], bd = P.bod, ext = T.sh === 'c' ? T.r : T.w / 2, eyv = T.sh === 'c' ? T.r : T.h / 2, dur = B.ticks - pl.t;
   const gy = y => Math.min(y, WH - BODY_R - .01);
+  if (pl.locked) {   // le jouet est derrière la vitre : elle va contre le verre, essaie, puis abandonne
+    const V = P.vit; pl.goal = [V.x0 - BODY_R - .02, clamp(o.y, V.y0 + .1, V.y1 - .1)]; pl.spd = 2;
+    if (touchGlass && !pl.glass) { pl.glass = B.ticks; P.want[pl.i] = B.ticks; P.st.glass = (P.st.glass || 0) + 1; cands.push({ src: 3, label: `elle veut ${T.nom}, mais la vitre l’arrête`, s: .75 }); B.H.rheo = clamp(B.H.rheo + .04); once('vitrine', `A essayé d’attraper ${T.nom} dans la vitrine`); }
+    if ((pl.glass && B.ticks - pl.glass > 30) || dur > 90) { pl.rw -= .1; return endPlay(); }
+    return;
+  }
   if (P.bel[pl.i].hid && P.bel[pl.i].conf < .15 && pl.ph !== 'regarder') {   // le souvenir s'est éteint en chemin
     P.st.forgot++; cands.push({ src: 5, label: `elle oublie ${T.nom}`, s: .4 });
     if (P.perm < .2) once('oubli', `A oublié ${T.nom} dès qu’il a disparu derrière l’écran`);
@@ -1283,7 +1379,7 @@ play.addEventListener('pointerdown', e => {
   try { play.setPointerCapture(e.pointerId); } catch {}
   const P = B.pl, o = P.toys[i];
   if (P.hold === i) { P.hold = -1; if (pplan) pplan.ph = 'regarder'; cands.push({ src: 2, label: `tu lui prends ${TOYS[i].nom}`, s: .7 }); B.H.rheo = clamp(B.H.rheo + .05); }
-  uHeld = { i, ox: o.x - x, oy: o.y - y, hist: [[o.x, o.y, performance.now()]], y0: o.y };
+  uHeld = { i, ox: o.x - x, oy: o.y - y, hist: [[o.x, o.y, performance.now()]], y0: o.y, fromCase: inCase(i) };
   userPlayT = lastUserT = B.ticks; P.lastUserToy = i; B.H.thermo = clamp(B.H.thermo + .03); visNov = Math.max(visNov, .4);
   cands.push({ src: 2, label: `tu prends ${TOYS[i].nom}`, s: .7 }); perceiveToy(i); social();
   episode('jeu', '', .15); B.eps[B.eps.length - 1].toy = TOYS[i].nom;
@@ -1303,6 +1399,15 @@ function releaseToy() {
   const h = uHeld.hist, o = B.pl.toys[uHeld.i], a = h[0], b = h[h.length - 1], dt = Math.max(16, b[2] - a[2]) / 1000;
   o.vx = clamp((b[0] - a[0]) / dt, -12, 12); o.vy = clamp((b[1] - a[1]) / dt, -12, 12);
   if (uHeld.y0 - o.y > .6 && !asleep) B.pl.grip = Math.min(.45, B.pl.grip + .02 * (1 - B.pl.grip));   // elle t'a vu soulever un jouet : l'idée de serrer progresse un peu (système miroir)
+  if (uHeld.fromCase && !inCase(uHeld.i)) {   // tu as sorti un jouet de la vitrine : pour elle, tu le lui donnes
+    const i = uHeld.i, T = TOYS[i], P = B.pl, d = Math.hypot(o.x - P.bod.x, o.y - P.bod.y), wanted = B.ticks - P.want[i] < 600;
+    if (!asleep && (d < 1.4 || wanted)) {
+      P.st.given = (P.st.given || 0) + 1; B.H.thermo = clamp(B.H.thermo + .08); B.H.da = clamp(B.H.da + (wanted ? .5 : .25), -1, 1); B.H.rheo = Math.max(0, B.H.rheo - (wanted ? .15 : .05));
+      cands.push({ src: 0, label: wanted ? `tu lui donnes ${T.nom}, qu’elle voulait` : `tu lui donnes ${T.nom}`, s: .9 }); perceiveToy(i); social(); careMoment();
+      episode('jeu', '', wanted ? .5 : .3); B.eps[B.eps.length - 1].toy = T.nom; P.lastUserToy = i; userPlayT = B.ticks;
+      once(wanted ? 'donne-voulu' : 'donne', wanted ? `A reçu de toi ${T.nom} qu’elle n’arrivait pas à atteindre` : `A reçu ${T.nom} de toi`);
+    }
+  }
   uHeld = null; play.classList.remove('hold');
 }
 play.addEventListener('pointerup', releaseToy); play.addEventListener('pointercancel', releaseToy);
@@ -1332,6 +1437,12 @@ function drawPlay() {
       plx.stroke(); plx.setLineDash([]);
     });
   }
+  const V = P.vit;
+  if (V && V.on) {   // la vitrine, par-dessus les jouets qu'elle contient : on voit au travers
+    plx.fillStyle = 'rgba(120,170,200,.12)'; plx.strokeStyle = 'rgba(70,110,140,.55)'; plx.lineWidth = 2;
+    plx.beginPath(); plx.rect(V.x0 * s, V.y0 * s, (V.x1 - V.x0) * s, (V.y1 - V.y0) * s); plx.fill(); plx.stroke();
+    plx.strokeStyle = 'rgba(255,255,255,.7)'; plx.lineWidth = 1.5; plx.beginPath(); plx.moveTo((V.x0 + .08) * s, (V.y0 + .1) * s); plx.lineTo((V.x0 + .22) * s, (V.y0 + .1) * s); plx.stroke();
+  }
   P.bel.forEach((b, i) => {   // ce qu'elle croit : un repère qui s'efface avec son souvenir
     if (!b.hid || b.conf < .05 || asleep) return;
     plx.globalAlpha = clamp(b.conf); plx.strokeStyle = '#ff6a3d'; plx.lineWidth = 1.5; plx.setLineDash([2, 3]);
@@ -1347,9 +1458,10 @@ function drawPlay() {
 $('#padTabs').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const v = b.dataset.v;
   for (const x of $('#padTabs').children) x.setAttribute('aria-selected', x === b);
-  $('#pad').hidden = v !== 'dessin'; $('#bClear').hidden = v !== 'dessin'; play.hidden = v !== 'jeu'; $('#bTidy').hidden = v !== 'jeu'; $('#bScr').hidden = v !== 'jeu'; $('#playLegend').hidden = v !== 'jeu';
+  $('#pad').hidden = v !== 'dessin'; $('#bClear').hidden = v !== 'dessin'; play.hidden = v !== 'jeu'; $('#bTidy').hidden = v !== 'jeu'; $('#bScr').hidden = v !== 'jeu'; $('#bVit').hidden = v !== 'jeu'; $('#playLegend').hidden = v !== 'jeu';
   canvasDirty = true;
 });
+$('#bVit').onclick = () => { const V = B.pl.vit; V.on = !V.on; $('#bVit').setAttribute('aria-pressed', V.on); };
 $('#bScr').onclick = () => { const S = B.pl.scr; S.on = !S.on; $('#bScr').setAttribute('aria-pressed', S.on); };
 $('#bTidy').onclick = () => { stopPlay(); uHeld = null; const fresh = newPlay(B.seed); B.pl.toys.forEach((o, i) => Object.assign(o, fresh.toys[i])); };
 
@@ -1505,8 +1617,10 @@ function renderMemory() {
   } else if (memTab === 'formes') {
     const sh = []; for (let p = 0; p < NS; p++) if (B.useS[p]) { const wf = wordFor(p); sh.push([p, (wf && wf.s > .15 ? wf.w : '·') + ' ×' + Math.round(B.useS[p])]); }
     const ob = B.objs.map((o, i) => { const wf = wordForO(i); return [{ o: i }, (wf && wf.s > .15 ? wf.w : '·') + ' ×' + o.use]; });
-    V.innerHTML = `<p class="hint">Voie ventrale : une catégorie par forme distincte, nommée si un mot y est lié. Objets : dessins en plusieurs traits. À chaque sommeil, les catégories qui se ressemblent fusionnent, sauf si tu leur as donné des noms différents. Fusions : ${st.mergedS || 0} formes, ${st.mergedO || 0} objets. Places recyclées : ${st.recycled || 0}. Liens mot-image effacés faute d'usage : ${st.faded || 0}.</p><div><h3>formes (${sh.length}/${NS})</h3><div class="thumbs" id="mvS"></div></div><div><h3>objets (${ob.length}/${NO})</h3><div class="thumbs" id="mvO"></div></div>`;
+    V.innerHTML = `<p class="hint">Voie ventrale : une catégorie par forme distincte, nommée si un mot y est lié. Objets : dessins en plusieurs traits. À chaque sommeil, les catégories qui se ressemblent fusionnent, sauf si tu leur as donné des noms différents. Fusions : ${st.mergedS || 0} formes, ${st.mergedO || 0} objets. Places recyclées : ${st.recycled || 0}. Liens mot-image effacés faute d'usage : ${st.faded || 0}.</p><div><h3>formes (${sh.length}/${NS})</h3><div class="thumbs" id="mvS"></div></div><div><h3>objets (${ob.length}/${NO})</h3><div class="thumbs" id="mvO"></div></div><div><h3>ce que son geste sait tracer · ${B.mot.demo} gestes vus, ${B.mot.self} appris en se regardant, ${B.mot.replay} rejoués la nuit</h3><div class="thumbs" id="mvM"></div></div>`;
     thumbs('#mvS', sh, 'aucune'); thumbs('#mvO', ob, 'aucun');
+    { const el = $('#mvM'), top = sh.slice().sort((a, b) => B.useS[b[0]] - B.useS[a[0]]).slice(0, 12); el.innerHTML = top.length ? '' : '<span class="hint">aucun</span>';
+      for (const [q, w] of top) { const f = document.createElement('figure'), c = document.createElement('canvas'); c.width = c.height = 128; f.appendChild(c); const g = c.getContext('2d'); g.strokeStyle = '#ff6a3d'; g.lineWidth = 6; g.lineCap = g.lineJoin = 'round'; const tr = motorTrace(oneHot(q)); g.beginPath(); tr.forEach(([x, y], i) => { const X = 64 + x * 90, Y = 64 + y * 90; i ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.stroke(); const b = document.createElement('b'); b.textContent = w; f.appendChild(b); el.appendChild(f); } }
   } else if (memTab === 'miroir') {
     const kb = ROWS.map(row => `<div>${[...row].map(k => { const v = B.MI[KI.get(k) * K + KI.get(k)]; return `<b style="background:color-mix(in srgb,var(--her) ${Math.round(v * 100)}%,var(--soft))" title="${k} : ${Math.round(v * 100)} %">${k}</b>`; }).join('')}</div>`).join('');
     V.innerHTML = `<p class="hint">Système miroir : pour chaque touche, à quel point voir la touche déclenche le geste qui la produit. Appris en se voyant taper. Maîtrisées : ${pct(mirrorLevel())}.</p><div class="kb" id="memKb">${kb}</div>`;
@@ -1517,7 +1631,8 @@ function renderMemory() {
     V.innerHTML = `<p class="hint">Ce qu'elle a appris des jouets en les touchant et en te regardant jouer. « Roule » : part de sa vitesse qu'elle s'attend à voir le jouet garder une demi-seconde après une poussée. « Rebond » : part de la vitesse qu'elle attend après une chute (valeur réelle entre parenthèses). Surprise : son erreur récente.</p>
       <table class="hm"><tr><th>jouet</th><th style="text-align:right">touché</th><th style="text-align:right">roule</th><th style="text-align:right">rebond</th><th style="text-align:right">surprise</th><th>pour elle</th></tr>${TOYS.map((T, i) => { const k = P.know[i], c = okC(P.cat && P.cat[i]) ? P.cat[i] : null, wf = c ? (c.o !== undefined ? wordForO(c.o) : wordFor(c.p)) : null; return `<tr><th>${T.nom}</th><td>${k.touch}</td><td>${f2(k.mob)}</td><td>${f2(k.bou)} <small style="color:var(--mute)">(${f2(T.e)})</small></td><td>${f2(k.pe)}</td><td style="text-align:left">${c ? (c.o !== undefined ? 'objet' : 'forme') + (wf && wf.s > .15 ? ' « ' + escH(wf.w) + ' »' : '') : '·'}</td></tr>`; }).join('')}</table>
       <table class="hm"><tr><th>geste</th><th style="text-align:right"></th></tr><tr><th>attraper (probabilité au contact)</th><td>${pct(P.grip)}</td></tr><tr><th>biais de naissance du corps</th><td>${Math.round(P.th0 * 57.3)}°, vitesse ×${f2(P.g0)}</td></tr><tr><th>correction apprise par le cervelet</th><td>${Math.round(P.cr * 57.3)}°, ×${f2(P.cg)}</td></tr><tr><th>contacts, prises, lâchers, parties</th><td>${P.st.touch}, ${P.st.grips}, ${P.st.drops}, ${P.st.bouts}</td></tr></table>
-      <table class="hm"><tr><th>permanence de l'objet</th><th style="text-align:right"></th></tr><tr><th>un jouet caché existe encore pour elle pendant (demi-vie)</th><td>${permHL() < 10 ? permHL().toFixed(1) : Math.round(permHL())} s</td></tr><tr><th>disparitions, réapparitions</th><td>${P.st.hid}, ${P.st.back}</td></tr><tr><th>recherches réussies, oublis en chemin</th><td>${P.st.found}, ${P.st.forgot}</td></tr><tr><th>surprises : pas là où il avait disparu</th><td>${P.st.misplaced}</td></tr></table>`;
+      <table class="hm"><tr><th>permanence de l'objet</th><th style="text-align:right"></th></tr><tr><th>un jouet caché existe encore pour elle pendant (demi-vie)</th><td>${permHL() < 10 ? permHL().toFixed(1) : Math.round(permHL())} s</td></tr><tr><th>disparitions, réapparitions</th><td>${P.st.hid}, ${P.st.back}</td></tr><tr><th>recherches réussies, oublis en chemin</th><td>${P.st.found}, ${P.st.forgot}</td></tr><tr><th>surprises : pas là où il avait disparu</th><td>${P.st.misplaced}</td></tr></table>
+      <table class="hm"><tr><th>vitrine</th><th style="text-align:right"></th></tr><tr><th>essais contre la vitre</th><td>${P.st.glass || 0}</td></tr><tr><th>jouets que tu lui as donnés</th><td>${P.st.given || 0}</td></tr></table>`;
   } else if (memTab === 'habitudes') {
     const col = v => v > 0 ? `color-mix(in srgb,var(--her) ${Math.min(100, Math.round(v * 60))}%,transparent)` : `color-mix(in srgb,#4f7bd8 ${Math.min(100, Math.round(-v * 60))}%,transparent)`;
     V.innerHTML = `<p class="hint">Ganglions de la base : poids appris par action. Entre parenthèses, l'écart avec ses penchants de naissance, creusé par la dopamine.</p><div class="scroll"><table class="hm"><tr><th></th>${ACTS.map(a => `<th style="text-align:right">${a}</th>`).join('')}</tr>${FEAT.map((f, i) => `<tr><th>${f}</th>${ACTS.map((a, ai) => { const v = B.bg[ai][i], d = v - INNATE_BG[ai][i]; return `<td style="background:${col(v)}">${v.toFixed(2)}${Math.abs(d) > .02 ? ` <small style="color:var(--mute)">(${d > 0 ? '+' : ''}${d.toFixed(2)})</small>` : ''}</td>`; }).join('')}</tr>`).join('')}</table></div>`;
@@ -1530,7 +1645,7 @@ const mirrorLevel = () => { let s = 0; for (let k = 0; k < K; k++) s += B.MI[k *
 const enc = (arr, sc) => { const q = new Int16Array(arr.length); for (let i = 0; i < arr.length; i++) q[i] = Math.max(-32767, Math.min(32767, Math.round(arr[i] * sc))); let s = ''; const u = new Uint8Array(q.buffer); for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
 const dec = (b, sc, n) => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); const q = new Int16Array(u.buffer), f = new Float32Array(n); for (let i = 0; i < n; i++) f[i] = q[i] / sc; return f; };
 function serialize() {
-  return { v: 2, fv: 3, nr: NR, dims: [NS, NO, NW], lmHist: B.lmHist, lmGrowN: B.lmGrowN, seed: B.seed, name: B.name, born: B.born, ticks: B.ticks, awake: B.awake, nights: B.nights, H: B.H, Wout: enc(B.Wout, 2000), MI: enc(B.MI, 30000), NK: enc(B.NK, 30000), P: enc(B.P, 30000), SP: enc(B.SP, 2000), bg: B.bg, wA: B.wA, wE: B.wE, wE2: B.wE2, drawSkill: B.drawSkill, freq: Array.from(B.freq), st: B.st, eps: B.eps.slice(-80).map(e => ({ who: e.who, txt: e.txt.slice(0, 120), tag: +e.tag.toFixed(2), n: e.n.map(x => +x.toFixed(2)), t: e.t, toy: e.toy })), wc: B.wc || {}, sw: B.sw || {}, journal: B.journal, chat: B.chat.slice(-40), dream: B.dream, words: [...userWords].slice(-300), PF: enc(B.PF, 10000), EX: B.EX, useS: Array.from(B.useS), seenS: B.seenS, seenO: B.seenO, seenW: B.seenW, lastCons: B.lastCons, savedAt: Date.now(), vocab: B.vocab, A: enc(B.A, 30000), cb: B.cb, dreamShapes: B.dreamShapes, objs: B.objs, AO: enc(B.AO, 30000), AT: enc(B.AT, 30000), AN: enc(B.AN, 30000), pl: B.pl };
+  return { v: 2, fv: 3, nr: NR, dims: [NS, NO, NW], lmHist: B.lmHist, lmGrowN: B.lmGrowN, seed: B.seed, name: B.name, born: B.born, ticks: B.ticks, awake: B.awake, nights: B.nights, H: B.H, Wout: enc(B.Wout, 2000), MI: enc(B.MI, 30000), NK: enc(B.NK, 30000), P: enc(B.P, 30000), SP: enc(B.SP, 2000), bg: B.bg, wA: B.wA, wE: B.wE, wE2: B.wE2, drawSkill: B.drawSkill, freq: Array.from(B.freq), st: B.st, eps: B.eps.slice(-80).map(e => ({ who: e.who, txt: e.txt.slice(0, 120), tag: +e.tag.toFixed(2), n: e.n.map(x => +x.toFixed(2)), t: e.t, toy: e.toy })), wc: B.wc || {}, sw: B.sw || {}, journal: B.journal, chat: B.chat.slice(-40), dream: B.dream, words: [...userWords].slice(-300), PF: enc(B.PF, 10000), EX: B.EX, useS: Array.from(B.useS), seenS: B.seenS, seenO: B.seenO, seenW: B.seenW, lastCons: B.lastCons, savedAt: Date.now(), vocab: B.vocab, A: enc(B.A, 30000), cb: B.cb, dreamShapes: B.dreamShapes, objs: B.objs, AO: enc(B.AO, 30000), AT: enc(B.AT, 30000), AN: enc(B.AN, 30000), DW: enc(B.DW, 1000), mot: B.mot, pl: B.pl };
 }
 function restore(d) {
   if (!d || d.v !== 2) return;
@@ -1552,10 +1667,12 @@ function restore(d) {
   if (d.useS) { B.useS = Float32Array.from(pad(d.useS, NS, 0)); B.vocab = d.vocab || []; B.A = grid(d.A, 30000, oS, oW, NS, NW); B.cb = d.cb; B.dreamShapes = d.dreamShapes || []; }
   if (d.objs) { B.objs = d.objs; B.AO = grid(d.AO, 30000, oO, oW, NO, NW); }
   B.AT = d.AT ? grid(d.AT, 30000, 1, oW, 1, NW) : new Float32Array(NW);
+  B.DW = d.DW ? dec(d.DW, 1000, 2 * (MR + 1)) : new Float32Array(2 * (MR + 1)); B.mot = d.mot || { demo: 0, self: 0, replay: 0, skill: 0, cnt: [] }; B.mot.cnt = B.mot.cnt || [];
+  if (!d.DW) motorReplay(Math.min(120, 3 * B.useS.filter(u => u).length));   // une mémoire d'avant le réseau moteur : il apprend d'abord en rejouant les formes qu'elle connaît
   B.AN = d.AN ? grid(d.AN, 30000, NEEDS.length, oW, NEEDS.length, NW) : new Float32Array(NEEDS.length * NW);
   B.bg = d.bg.map((w, i) => w.length < FEAT.length ? [...w, ...INNATE_BG[i].slice(w.length)] : w); while (B.bg.length < ACTS.length) B.bg.push(INNATE_BG[B.bg.length].slice());   // anciennes mémoires : l'envie de jouer arrive avec ses penchants de naissance
   B.pl = d.pl || newPlay(B.seed); B.pl.hold = -1;
-  { const f = newPlay(B.seed); B.pl.scr = B.pl.scr || f.scr; B.pl.perm = B.pl.perm ?? f.perm; B.pl.bel = B.pl.bel || f.bel; B.pl.st = { ...f.st, ...B.pl.st }; $('#bScr').setAttribute('aria-pressed', B.pl.scr.on); }
+  { const f = newPlay(B.seed); B.pl.scr = B.pl.scr || f.scr; B.pl.perm = B.pl.perm ?? f.perm; B.pl.bel = B.pl.bel || f.bel; B.pl.st = { ...f.st, ...B.pl.st }; $('#bScr').setAttribute('aria-pressed', B.pl.scr.on); B.pl.vit = B.pl.vit || f.vit; B.pl.want = B.pl.want || f.want; $('#bVit').setAttribute('aria-pressed', B.pl.vit.on); }
   B.wc = d.wc || {}; B.sw = d.sw || {}; memDirty = true; B.st = { mergedS: 0, mergedO: 0, recycled: 0, faded: 0, ...B.st };
   if (d.fv !== 3) for (let p = 0; p < oS; p++) if (B.useS[p] && B.EX[p]) B.PF.set(feat(B.EX[p]), p * NF);   // vision v2 : ses prototypes sont recalculés depuis l'exemple gardé pour chaque forme
   B.seenS = pad(d.seenS || new Array(oS).fill(B.ticks), NS, 0); B.seenO = d.seenO || B.objs.map(() => B.ticks); B.seenW = d.seenW || B.vocab.map(() => B.ticks); B.lastCons = d.lastCons ?? B.ticks;   // anciennes mémoires : tout compte comme vu aujourd'hui, rien ne décline dès la première nuit
@@ -1617,7 +1734,7 @@ function fastForward(sec) {
     const keep = B.eps.filter(e => e.tag >= .25).sort((a, b) => b.tag - a.tag).slice(0, 40); B.st.forgot += B.eps.length - keep.length; B.eps = [];
     const kr = r;
     for (const e of keep) if (e.txt) { r = new Float32Array(NR); for (const c of e.txt) { const k = KI.get(norm(c)); if (k === undefined) continue; lmLearn(k, lrBase() * 2 * e.tag); resStep(k, e.who); } }
-    r = kr; if (grp) finalizeGroup(); consolidate(); maybeGrow(); B.dream = dreamText(); B.dreamShapes = [];
+    r = kr; if (grp) finalizeGroup(); consolidate(); maybeGrow(); motorReplay(Math.min(30, 12 * Math.max(1, slept))); B.dream = dreamText(); B.dreamShapes = [];
     for (let i = 0; i < 3; i++) { let best = -1, bv = 0; for (let p = 0; p < NS; p++) { if (!B.useS[p]) continue; const v = Math.log(1 + B.useS[p]) * Math.random(); if (v > bv) { bv = v; best = p; } } if (best >= 0) { const wf = wordFor(best); B.dreamShapes.push({ p: best, w: wf && wf.s > .25 ? wf.w : '' }); } }
     dreamDirty = true;
   }
@@ -1709,7 +1826,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__journey = () => ({ B, save, wordForNeed, drawNow: () => { act = "dessiner"; actF = feats(); actT = B.ticks; startStroke(); }, herStrokes: () => strokes.filter(s => s.who === "elle").length, imag: () => imagine, KEYSx: KEYS, wordForToi, hugNow: () => $("#bHug").click(), emo: k => $(`#emo [data-e="${k}"]`).click(), serial: () => serialize(), grow, NRnow: () => NR, lmPredict, resStep, lmLearn, norm, KI, K, zeroR: () => { r = new Float32Array(NR); }, plan: () => pplan, playNow: () => { act = "jouer"; actF = feats(); actT = B.ticks; startPlay(); }, setAct: a => { act = a; }, consolidate, catSim, seeObject, sleep: () => sleep(), describe, objSim, wordForObj, objFor, finalizeGroup, wordFor, shapeFor, geom, feat, seeShape, wordForActs, fastForward, needs: needs(), act, asleep, gw, typing, echo, userKey, sendUser: t => { inp.value = t; sendUser(); }, feed: () => $('#bFeed').click(), tick, mirrorLevel });
+window.__journey = () => ({ B, save, setMPASS: v => { MPASS = v; }, motorStatesX: g => motorStates(g), setMGT: v => { MGT = v; }, motorReplay, setMGS: v => { MGS = v; }, motorTrace, oneHot, normEx, motorLearn, wordForNeed, drawNow: () => { act = "dessiner"; actF = feats(); actT = B.ticks; startStroke(); }, herStrokes: () => strokes.filter(s => s.who === "elle").length, imag: () => imagine, KEYSx: KEYS, wordForToi, hugNow: () => $("#bHug").click(), emo: k => $(`#emo [data-e="${k}"]`).click(), serial: () => serialize(), grow, NRnow: () => NR, lmPredict, resStep, lmLearn, norm, KI, K, zeroR: () => { r = new Float32Array(NR); }, plan: () => pplan, playNow: () => { act = "jouer"; actF = feats(); actT = B.ticks; startPlay(); }, setAct: a => { act = a; }, consolidate, catSim, seeObject, sleep: () => sleep(), describe, objSim, wordForObj, objFor, finalizeGroup, wordFor, shapeFor, geom, feat, seeShape, wordForActs, fastForward, needs: needs(), act, asleep, gw, typing, echo, userKey, sendUser: t => { inp.value = t; sendUser(); }, feed: () => $('#bFeed').click(), tick, mirrorLevel });
 }
 </script>
 </body></html>
