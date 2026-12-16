@@ -41,7 +41,7 @@ Tout est dans `app/index.html`, en JavaScript, sans bibliothèque. Les régions 
 | Cortex temporal | relie les mots et les formes, généralise aux formes ressemblantes | Mnémotropine |
 | Cortex inférotemporal | regroupe des traits faits à la suite en un objet, décrit par ses parties et leurs places | |
 | Cortex préfrontal | planifie un dessin en plusieurs traits | |
-| Cortex du langage | réservoir récurrent de 240 neurones qui prédit la prochaine touche | Néophiline, Mnémotropine |
+| Cortex du langage | réservoir récurrent qui prédit la prochaine touche : 240 neurones à la naissance, jusqu'à 960 par neurogenèse quand sa prédiction plafonne pendant le sommeil (les nouveaux neurones écoutent les anciens sans les modifier, et sont plus lents pour retenir plus loin) | Néophiline, Mnémotropine |
 | Système miroir | relie l'image d'une touche au geste qui la produit, appris en se voyant taper | Thermocytine |
 | Cortex moteur | tape, dessine, avec une adaptation qui évite de répéter en boucle | Acédine, besoins |
 | Cervelet | corrige les biais de ses gestes en comparant le trait fait au trait voulu | |

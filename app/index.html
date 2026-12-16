@@ -201,16 +201,16 @@ const EMO = [['joie', 'de la joie', '#f0b429'], ['tendresse', 'de la tendresse',
 const emoT = new Float32Array(EMO.length);   // l'émotion perçue colore ce qu'elle entend pendant quelques secondes
 const ACTS = ['écouter', 'parler', 'dessiner', 'rêvasser', 'jouer'];
 const INNATE_BG = [[.3, .8, 0, 0, 0, 0, .3, 0, .3, 0, 0, 0, 0, 0, 0], [-1, 0, .7, 0, 0, .3, 0, 0, 0, .4, .9, .3, .3, 0, 0], [-.7, 0, 0, .9, .3, 0, 0, 0, 0, 0, 0, 0, 0, .3, 0], [-.2, 0, 0, 0, 0, 0, 0, .8, 0, 0, 0, 0, 0, 0, 0], [-.8, 0, 0, 0, .3, 0, 0, .7, 0, 0, 0, 0, 0, .4, 1]];
-const NS = 24, SH = 144, NW = 200, NF = 15, NO = 24;   // NO : objets faits de plusieurs traits   // cortex temporal : formes (indépendantes de la position) et mots
-const NR = 240, KIN = 24, NIN = 2 * K + SRC.length + NEEDS.length + EMO.length, NP = 24, VIS = 512, SPD = 7 + SRC.length + 1;
+const NS = 64, SH = 144, NW = 500, NF = 15, NO = 48;   // ses mémoires : formes, mots, objets (avant : 24, 200, 24)   // NO : objets faits de plusieurs traits   // cortex temporal : formes (indépendantes de la position) et mots
+let NR = 240; const NR0 = 240, GROW = 120, NR_MAX = 960, KIN = 24, NIN = 2 * K + SRC.length + NEEDS.length + EMO.length, NP = 24, VIS = 512, SPD = 7 + SRC.length + 1;
 
 /* ---------- naissance ---------- */
 let B;
 function born(seed) {
   B = {
-    v: 2, fv: 2, seed, name: (typeof B !== 'undefined' && B && B.name) || 'Blip', born: Date.now(), ticks: 0, awake: 0, nights: 0,
+    v: 2, fv: 2, nr: NR0, seed, name: (typeof B !== 'undefined' && B && B.name) || 'Blip', born: Date.now(), ticks: 0, awake: 0, nights: 0,
     H: { neo: .5, phago: .35, thermo: .2, rheo: .1, acedine: .1, somno: .1, mnemo: .3, lethase: 0, da: 0 },
-    Wout: new Float32Array(K * (NR + 1)),              // cortex du langage : lecture du réservoir
+    Wout: new Float32Array(K * (NR0 + 1)),             // cortex du langage : lecture du réservoir
     MI: new Float32Array(K * K).map(() => Math.random() * .02),   // système miroir : touche vue -> touche faite
     NK: new Float32Array(NEEDS.length * K),            // ce qu'elle a appris à "dire" pour chaque besoin
     P: new Float32Array(NP * VIS).map(() => Math.random() * .05), // cortex visuel : formes apprises
@@ -232,16 +232,39 @@ function born(seed) {
   buildRes();
   if (typeof resetTransient === 'function' && started) resetTransient();
 }
-let RW, RI, RIw, RIi, Rb, r = new Float32Array(NR);
-function buildRes() {   // le réservoir récurrent est reconstruit à l'identique à partir de sa graine
-  const g = mulberry(B.seed), gauss = () => Math.sqrt(-2 * Math.log(g() || 1e-9)) * Math.cos(6.283 * g());
-  RI = new Int16Array(NR * KIN); RW = new Float32Array(NR * KIN); RIi = new Int16Array(NR * 6); RIw = new Float32Array(NR * 6); Rb = new Float32Array(NR);
-  for (let i = 0; i < NR; i++) {
-    for (let j = 0; j < KIN; j++) { RI[i * KIN + j] = g() * NR | 0; RW[i * KIN + j] = gauss() * .95 / Math.sqrt(KIN); }
-    for (let j = 0; j < 6; j++) { RIi[i * 6 + j] = g() * NIN | 0; RIw[i * 6 + j] = (g() * 2 - 1) * .9; }
-    Rb[i] = (g() * 2 - 1) * .2;
+let RW, RI, RIw, RIi, Rb, RL, r = new Float32Array(NR);
+function buildRes() {   // le réservoir récurrent est reconstruit à l'identique à partir de sa graine, génération par génération
+  NR = B.nr || NR0;
+  RI = new Int16Array(NR * KIN); RW = new Float32Array(NR * KIN); RIi = new Int16Array(NR * 6); RIw = new Float32Array(NR * 6); Rb = new Float32Array(NR); RL = new Float32Array(NR);
+  for (let gen = 0, i = 0; i < NR; gen++) {
+    // génération 0 : ses neurones de naissance (tirés exactement comme avant) ; les suivantes : neurogenèse.
+    // un nouveau neurone écoute les anciens et ceux de sa génération, jamais l'inverse : ce qu'elle a appris reste valable
+    const g = mulberry(gen ? (B.seed + 1000003 * gen) >>> 0 : B.seed), gauss = () => Math.sqrt(-2 * Math.log(g() || 1e-9)) * Math.cos(6.283 * g());
+    const end = gen ? Math.min(NR, NR0 + gen * GROW) : NR0;
+    for (; i < end; i++) {
+      for (let j = 0; j < KIN; j++) { RI[i * KIN + j] = g() * end | 0; RW[i * KIN + j] = gauss() * .95 / Math.sqrt(KIN); }
+      for (let j = 0; j < 6; j++) { RIi[i * 6 + j] = g() * NIN | 0; RIw[i * 6 + j] = (g() * 2 - 1) * .9; }
+      Rb[i] = (g() * 2 - 1) * .2;
+      RL[i] = gen ? .75 + .2 * ((gen - 1) % 2) : .6;   // les nouveaux neurones sont plus lents : ils retiennent plus loin dans le passé (syllabes, mots)
+    }
   }
   r = new Float32Array(NR);
+}
+function grow() {   // de nouveaux neurones naissent dans le cortex du langage ; leurs lectures partent de zéro
+  const old = NR, oldW = B.Wout, keep = r; if (old >= NR_MAX) return false;
+  B.nr = Math.min(NR_MAX, old + GROW); buildRes();
+  B.Wout = new Float32Array(K * (NR + 1));
+  for (let k = 0; k < K; k++) { for (let i = 0; i < old; i++) B.Wout[k * (NR + 1) + i] = oldW[k * (old + 1) + i]; B.Wout[k * (NR + 1) + NR] = oldW[k * (old + 1) + old]; }
+  r.set(keep.subarray(0, old));
+  B.lmGrowN = B.st.lmN; B.lmHist = [];
+  note(`Neurogenèse : son cortex du langage passe de ${old} à ${NR} neurones`);
+  return true;
+}
+function maybeGrow() {   // pendant le sommeil : si sa prédiction plafonne alors qu'elle apprend vraiment, de la place en plus
+  const st = B.st; B.lmHist = B.lmHist || []; B.lmHist.push(st.accE); if (B.lmHist.length > 6) B.lmHist.shift();
+  const h = B.lmHist.slice(-4);
+  if (h.length < 4 || NR >= NR_MAX || st.lmN - (B.lmGrowN || 0) < 3000 || st.accE < st.chE + .1) return;
+  if (Math.max(...h) - Math.min(...h) < .015) grow();
 }
 // l'état du moment (actions en cours, repères de temps) repart à zéro à chaque naissance, réinitialisation ou import :
 // sinon ses repères pointeraient vers l'horloge de l'instance précédente et elle attendrait « dans le futur »
@@ -284,7 +307,7 @@ function resStep(k, who) {
   for (let i = 0; i < NR; i++) {
     let s = Rb[i]; const o = i * KIN; for (let j = 0; j < KIN; j++) s += RW[o + j] * r[RI[o + j]];
     const o2 = i * 6; for (let j = 0; j < 6; j++) s += RIw[o2 + j] * inV[RIi[o2 + j]] * gain;
-    nr[i] = .6 * r[i] + .4 * Math.tanh(s); act += Math.abs(nr[i]);
+    nr[i] = RL[i] * r[i] + (1 - RL[i]) * Math.tanh(s); act += Math.abs(nr[i]);
   }
   r = nr; regs.L = Math.max(regs.L, act / NR * 2);
 }
@@ -872,7 +895,7 @@ function sleep() {
   const keep = B.eps.filter(e => e.tag >= .25); B.st.forgot += B.eps.length - keep.length;
   replayQ = keep.sort((a, b) => b.tag - a.tag); B.eps = [];
   B.dreamShapes = []; dreamDirty = true;
-  if (grp) finalizeGroup(); consolidate();
+  if (grp) finalizeGroup(); consolidate(); maybeGrow();
   sys('endormie'); if (B.nights === 1) once('nuit', 'Première nuit de sommeil');
 }
 function sleepTick() {
@@ -1355,7 +1378,7 @@ function renderMemory() {
     const wc = Object.entries(B.wc || {}).sort((a, b) => b[1] - a[1]).slice(0, 40), sw = Object.entries(B.sw || {}).sort((a, b) => b[1] - a[1]).slice(0, 30);
     const letters = [...'abcdefghijklmnopqrstuvwxyz'].map(c => [c, lmProbe(KI.get(c))]);
     if (!samples.length) samples = [sample(), sample(), sample()];
-    V.innerHTML = `<div><h3>mots entendus · ${B.vocab.length}/${NW} places</h3><div class="chips">${wc.length ? wc.map(([w, n]) => `<span>${escH(w)}<small>${n}</small></span>`).join('') : '<span>aucun</span>'}</div></div>
+    V.innerHTML = `<div><h3>cortex du langage · ${NR} neurones (${NR0} à la naissance, ${NR_MAX} au plus)</h3></div><div><h3>mots entendus · ${B.vocab.length}/${NW} places</h3><div class="chips">${wc.length ? wc.map(([w, n]) => `<span>${escH(w)}<small>${n}</small></span>`).join('') : '<span>aucun</span>'}</div></div>
       <div><h3>mots qu'elle a dits elle-même</h3><div class="chips">${sw.length ? sw.map(([w, n]) => `<span style="color:var(--her)">${escH(w)}<small>${n}</small></span>`).join('') : '<span>aucun</span>'}</div></div>
       <div><h3>après chaque lettre, ce qu'elle attend · prédiction juste ${pct(st.accE)} (hasard ${pct(st.chE)})</h3><div class="big">${letters.map(([c, t]) => `<div title="${t.map(([k, v]) => (KEYS[k] === ' ' ? 'espace' : KEYS[k]) + ' ' + Math.round(v * 100) + ' %').join(', ')}"><b>${c}</b><span>${t.slice(0, 2).map(([k]) => KEYS[k] === ' ' ? '␣' : KEYS[k] === '⏎' ? '⏎' : KEYS[k]).join(' ')}</span></div>`).join('')}</div></div>
       <div><div class="hd" style="margin-bottom:4px"><h3 style="margin:0">ce qu'elle pourrait dire</h3><button id="bSample" style="min-height:26px;font-size:12px">Échantillonner</button></div><ul class="samples">${samples.map(x => `<li>${escH(x)}</li>`).join('')}</ul></div>`;
@@ -1387,7 +1410,7 @@ const mirrorLevel = () => { let s = 0; for (let k = 0; k < K; k++) s += B.MI[k *
 const enc = (arr, sc) => { const q = new Int16Array(arr.length); for (let i = 0; i < arr.length; i++) q[i] = Math.max(-32767, Math.min(32767, Math.round(arr[i] * sc))); let s = ''; const u = new Uint8Array(q.buffer); for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
 const dec = (b, sc, n) => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); const q = new Int16Array(u.buffer), f = new Float32Array(n); for (let i = 0; i < n; i++) f[i] = q[i] / sc; return f; };
 function serialize() {
-  return { v: 2, fv: 2, seed: B.seed, name: B.name, born: B.born, ticks: B.ticks, awake: B.awake, nights: B.nights, H: B.H, Wout: enc(B.Wout, 2000), MI: enc(B.MI, 30000), NK: enc(B.NK, 30000), P: enc(B.P, 30000), SP: enc(B.SP, 2000), bg: B.bg, wA: B.wA, wE: B.wE, wE2: B.wE2, drawSkill: B.drawSkill, freq: Array.from(B.freq), st: B.st, eps: B.eps.slice(-80).map(e => ({ who: e.who, txt: e.txt.slice(0, 120), tag: +e.tag.toFixed(2), n: e.n.map(x => +x.toFixed(2)), t: e.t, toy: e.toy })), wc: B.wc || {}, sw: B.sw || {}, journal: B.journal, chat: B.chat.slice(-40), dream: B.dream, words: [...userWords].slice(-300), PF: enc(B.PF, 10000), EX: B.EX, useS: Array.from(B.useS), seenS: B.seenS, seenO: B.seenO, seenW: B.seenW, lastCons: B.lastCons, savedAt: Date.now(), vocab: B.vocab, A: enc(B.A, 30000), cb: B.cb, dreamShapes: B.dreamShapes, objs: B.objs, AO: enc(B.AO, 30000), pl: B.pl };
+  return { v: 2, fv: 2, nr: NR, dims: [NS, NO, NW], lmHist: B.lmHist, lmGrowN: B.lmGrowN, seed: B.seed, name: B.name, born: B.born, ticks: B.ticks, awake: B.awake, nights: B.nights, H: B.H, Wout: enc(B.Wout, 2000), MI: enc(B.MI, 30000), NK: enc(B.NK, 30000), P: enc(B.P, 30000), SP: enc(B.SP, 2000), bg: B.bg, wA: B.wA, wE: B.wE, wE2: B.wE2, drawSkill: B.drawSkill, freq: Array.from(B.freq), st: B.st, eps: B.eps.slice(-80).map(e => ({ who: e.who, txt: e.txt.slice(0, 120), tag: +e.tag.toFixed(2), n: e.n.map(x => +x.toFixed(2)), t: e.t, toy: e.toy })), wc: B.wc || {}, sw: B.sw || {}, journal: B.journal, chat: B.chat.slice(-40), dream: B.dream, words: [...userWords].slice(-300), PF: enc(B.PF, 10000), EX: B.EX, useS: Array.from(B.useS), seenS: B.seenS, seenO: B.seenO, seenW: B.seenW, lastCons: B.lastCons, savedAt: Date.now(), vocab: B.vocab, A: enc(B.A, 30000), cb: B.cb, dreamShapes: B.dreamShapes, objs: B.objs, AO: enc(B.AO, 30000), pl: B.pl };
 }
 function restore(d) {
   if (!d || d.v !== 2) return;
@@ -1395,20 +1418,24 @@ function restore(d) {
   born(d.seed); B.journal = [];
   B.name = d.name || 'Blip'; showName();
   Object.assign(B, { born: d.born, ticks: d.ticks, awake: d.awake, nights: d.nights, H: d.H, bg: d.bg, wA: d.wA, wE: d.wE, wE2: d.wE2 || 0, drawSkill: d.drawSkill, st: d.st, eps: d.eps || [], journal: d.journal || [], chat: d.chat || [], dream: d.dream || '' });
+  B.nr = d.nr || NR0; B.lmHist = d.lmHist || []; B.lmGrowN = d.lmGrowN || 0; buildRes();
   B.Wout = dec(d.Wout, 2000, K * (NR + 1)); B.MI = dec(d.MI, 30000, K * K); B.NK = dec(d.NK, 30000, NEEDS.length * K); B.P = dec(d.P, 30000, NP * VIS); B.SP = dec(d.SP, 2000, SRC.length * SPD); B.freq = Float32Array.from(d.freq);
   userWords = new Set(d.words || []);
-  if (d.PF) { B.PF = dec(d.PF, 10000, NS * NF); B.EX = d.EX; }
+  const [oS, oO, oW] = d.dims || [24, 24, 200];   // anciennes mémoires plus petites : on recopie ligne par ligne dans les nouvelles
+  const grid = (b, sc, rows, cols, R, C) => { const src = dec(b, sc, rows * cols), out = new Float32Array(R * C); for (let i = 0; i < Math.min(rows, R); i++) for (let j = 0; j < Math.min(cols, C); j++) out[i * C + j] = src[i * cols + j]; return out; };
+  const pad = (a, n, v) => { const o = Array.from(a || []).slice(0, n); while (o.length < n) o.push(v); return o; };
+  if (d.PF) { B.PF = grid(d.PF, 10000, oS, NF, NS, NF); B.EX = pad(d.EX, NS, null); }
   else if (d.PS) {   // ancienne vision en pixels : ses formes apprises sont réinterprétées en traits visuels
-    const PS = dec(d.PS, 30000, NS * SH);
-    for (let p = 0; p < NS; p++) { if (!d.useS[p]) continue; const pts = rasterPath(PS, p); if (pts.length > 2) { B.PF.set(feat(pts), p * NF); B.EX[p] = normEx(pts); } }
+    const PS = dec(d.PS, 30000, oS * SH);
+    for (let p = 0; p < oS; p++) { if (!d.useS[p]) continue; const pts = rasterPath(PS, p); if (pts.length > 2) { B.PF.set(feat(pts), p * NF); B.EX[p] = normEx(pts); } }
   }
-  if (d.useS) { B.useS = Float32Array.from(d.useS); B.vocab = d.vocab || []; B.A = dec(d.A, 30000, NS * NW); B.cb = d.cb; B.dreamShapes = d.dreamShapes || []; }
-  if (d.objs) { B.objs = d.objs; B.AO = dec(d.AO, 30000, NO * NW); }
+  if (d.useS) { B.useS = Float32Array.from(pad(d.useS, NS, 0)); B.vocab = d.vocab || []; B.A = grid(d.A, 30000, oS, oW, NS, NW); B.cb = d.cb; B.dreamShapes = d.dreamShapes || []; }
+  if (d.objs) { B.objs = d.objs; B.AO = grid(d.AO, 30000, oO, oW, NO, NW); }
   B.bg = d.bg.map((w, i) => w.length < FEAT.length ? [...w, ...INNATE_BG[i].slice(w.length)] : w); while (B.bg.length < ACTS.length) B.bg.push(INNATE_BG[B.bg.length].slice());   // anciennes mémoires : l'envie de jouer arrive avec ses penchants de naissance
   B.pl = d.pl || newPlay(B.seed); B.pl.hold = -1;
   B.wc = d.wc || {}; B.sw = d.sw || {}; memDirty = true; B.st = { mergedS: 0, mergedO: 0, recycled: 0, faded: 0, ...B.st };
-  if (d.fv !== 2) for (let p = 0; p < NS; p++) if (B.useS[p] && B.EX[p]) B.PF.set(feat(B.EX[p]), p * NF);   // vision v2 : ses prototypes sont recalculés depuis l'exemple gardé pour chaque forme
-  B.seenS = d.seenS || new Array(NS).fill(B.ticks); B.seenO = d.seenO || B.objs.map(() => B.ticks); B.seenW = d.seenW || B.vocab.map(() => B.ticks); B.lastCons = d.lastCons ?? B.ticks;   // anciennes mémoires : tout compte comme vu aujourd'hui, rien ne décline dès la première nuit
+  if (d.fv !== 2) for (let p = 0; p < oS; p++) if (B.useS[p] && B.EX[p]) B.PF.set(feat(B.EX[p]), p * NF);   // vision v2 : ses prototypes sont recalculés depuis l'exemple gardé pour chaque forme
+  B.seenS = pad(d.seenS || new Array(oS).fill(B.ticks), NS, 0); B.seenO = d.seenO || B.objs.map(() => B.ticks); B.seenW = d.seenW || B.vocab.map(() => B.ticks); B.lastCons = d.lastCons ?? B.ticks;   // anciennes mémoires : tout compte comme vu aujourd'hui, rien ne décline dès la première nuit
   assocDirty = dreamDirty = true;
   $('#log').innerHTML = ''; for (const m of B.chat) { const el = document.createElement('div'); el.className = 'msg ' + m.who; el.textContent = m.txt; $('#log').appendChild(el); }
   $('#log').scrollTop = 1e9; drawJournal();
@@ -1467,7 +1494,7 @@ function fastForward(sec) {
     const keep = B.eps.filter(e => e.tag >= .25).sort((a, b) => b.tag - a.tag).slice(0, 40); B.st.forgot += B.eps.length - keep.length; B.eps = [];
     const kr = r;
     for (const e of keep) if (e.txt) { r = new Float32Array(NR); for (const c of e.txt) { const k = KI.get(norm(c)); if (k === undefined) continue; lmLearn(k, lrBase() * 2 * e.tag); resStep(k, e.who); } }
-    r = kr; if (grp) finalizeGroup(); consolidate(); B.dream = dreamText(); B.dreamShapes = [];
+    r = kr; if (grp) finalizeGroup(); consolidate(); maybeGrow(); B.dream = dreamText(); B.dreamShapes = [];
     for (let i = 0; i < 3; i++) { let best = -1, bv = 0; for (let p = 0; p < NS; p++) { if (!B.useS[p]) continue; const v = Math.log(1 + B.useS[p]) * Math.random(); if (v > bv) { bv = v; best = p; } } if (best >= 0) { const wf = wordFor(best); B.dreamShapes.push({ p: best, w: wf && wf.s > .25 ? wf.w : '' }); } }
     dreamDirty = true;
   }
@@ -1559,7 +1586,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__journey = () => ({ B, save, plan: () => pplan, playNow: () => { act = "jouer"; actF = feats(); actT = B.ticks; startPlay(); }, setAct: a => { act = a; }, consolidate, catSim, seeObject, sleep: () => sleep(), describe, objSim, wordForObj, objFor, finalizeGroup, wordFor, shapeFor, geom, feat, seeShape, wordForActs, fastForward, needs: needs(), act, asleep, gw, typing, echo, userKey, sendUser: t => { inp.value = t; sendUser(); }, feed: () => $('#bFeed').click(), tick, mirrorLevel });
+window.__journey = () => ({ B, save, grow, NRnow: () => NR, lmPredict, resStep, lmLearn, norm, KI, K, zeroR: () => { r = new Float32Array(NR); }, plan: () => pplan, playNow: () => { act = "jouer"; actF = feats(); actT = B.ticks; startPlay(); }, setAct: a => { act = a; }, consolidate, catSim, seeObject, sleep: () => sleep(), describe, objSim, wordForObj, objFor, finalizeGroup, wordFor, shapeFor, geom, feat, seeShape, wordForActs, fastForward, needs: needs(), act, asleep, gw, typing, echo, userKey, sendUser: t => { inp.value = t; sendUser(); }, feed: () => $('#bFeed').click(), tick, mirrorLevel });
 }
 </script>
 </body></html>
